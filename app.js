@@ -665,21 +665,21 @@ function renderFarm(justPlanted) {
   // Every tree appears; beyond 140, older trees form a denser backdrop row.
   const visible = state.trees.slice(-140);
   const offset = state.trees.length - visible.length;
-  visible.forEach((t, idx) => {
-    const r3 = seeded(t.plot + 193);
-    const depth = Math.min(1, Math.max(0.05, 1 - t.y / 58)); // front = low y
+  visible.forEach((tree, idx) => {
+    const r3 = seeded(tree.plot + 193);
+    const depth = Math.min(1, Math.max(0.05, 1 - tree.y / 58)); // front = low y
     const el = document.createElement("div");
-    el.className = "farm-tree" + (justPlanted && Date.now() - t.plantedAt < 2000 ? " grow" : "");
-    el.style.left = t.x + "%";
-    el.style.bottom = t.y + "%";
+    el.className = "farm-tree" + (justPlanted && Date.now() - tree.plantedAt < 2000 ? " grow" : "");
+    el.style.left = tree.x + "%";
+    el.style.bottom = tree.y + "%";
     el.style.zIndex = String(Math.round(depth * 100));
     // Distinct growth stages by age: sapling → young → developing → mature.
-    const stageInfo = treeStage(t.plantedAt);
+    const stageInfo = treeStage(tree.plantedAt);
     el.classList.add("tree-" + stageInfo.name);
-    el.innerHTML = treeSVG(t.plot, Math.round((30 + depth * 44 + r3 * 10) * stageInfo.scale), t.species, stageInfo.name);
+    el.innerHTML = treeSVG(tree.plot, Math.round((30 + depth * 44 + r3 * 10) * stageInfo.scale), tree.species, stageInfo.name);
     // Gentle sway, staggered per tree (CSS respects reduced motion).
     const svg = el.querySelector("svg");
-    if (svg) svg.style.animationDelay = (seeded(t.plot + 31) * 4).toFixed(2) + "s";
+    if (svg) svg.style.animationDelay = (seeded(tree.plot + 31) * 4).toFixed(2) + "s";
     el.title = t("treeTapHint");
     if (placement.mode !== "move") {
       // Tap a tree to see its story: species, growth stage, age.
@@ -687,9 +687,9 @@ function renderFarm(justPlanted) {
       el.setAttribute("role", "button");
       el.setAttribute("tabindex", "0");
       const stageKey = "treeStage" + stageInfo.name.charAt(0).toUpperCase() + stageInfo.name.slice(1);
-      const ageDays = Math.floor((Date.now() - t.plantedAt) / (24 * HOUR));
+      const ageDays = Math.floor((Date.now() - tree.plantedAt) / (24 * HOUR));
       const info = t("treeInfo", {
-        species: t(t.species === "pine" ? "varietyPine" : t.species === "blossom" ? "varietyBlossom" : "varietyOak"),
+        species: t(tree.species === "pine" ? "varietyPine" : tree.species === "blossom" ? "varietyBlossom" : "varietyOak"),
         stage: t(stageKey),
         age: ageDays < 1 ? t("treeAgeToday") : t("treeAgeDays", { n: num(ageDays) }),
       });
@@ -779,6 +779,27 @@ function renderDashboard() {
     $("progressFill").style.width = pct + "%";
     $("progressWrap").setAttribute("aria-valuenow", String(Math.round(pct)));
   }
+  renderHud();
+}
+
+/* ---------- Main Meadow HUD shell ----------
+   Visual overlay only: every button delegates to the existing
+   planting / move / inventory / profile actions above. */
+function renderHud() {
+  const streak = $("hudStreak");
+  if (streak) streak.textContent = t("hudStreak", { time: fmtDuration(streakMs()) });
+  const plant = $("hudPlantBtn");
+  if (plant) {
+    plant.disabled = !state.onboarded || state.unplanted <= 0;
+    plant.setAttribute("aria-pressed", String(placement.mode === "plant"));
+  }
+  const edit = $("hudEditBtn");
+  if (edit) {
+    edit.disabled = state.trees.length === 0;
+    edit.setAttribute("aria-pressed", String(placement.mode === "move"));
+  }
+  const badge = $("hudInventoryBadge");
+  if (badge) { badge.hidden = state.unplanted <= 0; badge.textContent = num(state.unplanted); }
 }
 
 /* ---------- daily check-in ----------
@@ -1293,6 +1314,13 @@ function showSubview(name) {
     $("view-" + v).hidden = v !== name;
     $("view-" + v).classList.toggle("is-active", v === name);
   });
+  // HUD buttons delegate to the same actions as the dashboard buttons.
+  $("hudPlantBtn").addEventListener("click", plantOne);
+  $("hudEditBtn").addEventListener("click", () => $("moveBtn").click());
+  $("hudInventoryBtn").addEventListener("click", () => {
+    document.querySelector(".inventory").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
+  });
+  $("hudSettingsBtn").addEventListener("click", () => showView("profile"));
   document.querySelectorAll(".subtab").forEach((b) => {
     const active = b.getAttribute("data-subview") === name;
     b.classList.toggle("is-active", active);

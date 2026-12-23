@@ -157,3 +157,13 @@ create policy "own farm snapshot update" on public.farm_snapshots
 
 Note: anonymous guests technically could write a snapshot row under
 these policies, but the client only syncs permanent email accounts.
+
+## Main Meadow farm canvas
+The farm scene in `index.html` is one layered inline SVG
+(background hills → midground cottage/fences/pond/path → foreground
+meadow with 10 planting beds → grain texture), with dynamic layers
+(trees, planting spots, ambient life) and a minimal HUD overlay
+(top: tree count/streak/settings; bottom: Plant/Edit/Inventory)
+styled at the end of `styles.css`. HUD buttons delegate to the
+existing actions in `app.js` (`renderHud` syncs their state);
+planting/move/inventory logic and balance semantics are unchanged.

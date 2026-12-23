@@ -390,3 +390,61 @@ html[lang="ar"] .grove-pick strong,.grove-pick[lang="ar"] strong{font-family:var
   .butterflies span,.farm-tree svg{animation:none}
   .grove-pick{transition:none}
 }
+
+/* ===== Main Meadow: layered SVG farm canvas + minimal HUD =====
+   Palette: Sage #E8E9D5 · Leaf #B8C99B · Forest #78966C · Deep #354B3A
+   Earth #D8B98C · Cream #F1E3C9 · Water #8DA9A0 · Terracotta #B77C65.
+   Scene layers back→front: sky life, SVG hills/cottage/pond/beds,
+   dynamic decor, trees, planting spots, grain, HUD. */
+.farm-scene{min-height:440px;height:min(560px,124vw)}
+.meadow-svg{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+.meadow-grain{mix-blend-mode:multiply}
+.sky-night .meadow-svg{filter:brightness(.7) saturate(.85)}
+.sky-dawn .meadow-svg,.sky-dusk .meadow-svg{filter:sepia(.18) saturate(1.05)}
+.hill-back{fill:#B8C99B}.hill-mid{fill:#93B184}.hill-front{fill:#78966C}
+#pond[hidden],#farmPath[hidden]{display:none}
+/* Trees/spots sit above the beds, clear of the bottom HUD bar. */
+.tree-field,.spot-field{inset:auto 0 74px 0;height:56%;z-index:7}
+.spot-field{z-index:9}
+.stones,.grass{bottom:74px;height:38%;z-index:3}
+.flowers{bottom:78px;z-index:8}
+.bench{bottom:16%}.companion{bottom:19%}
+.sun-moon{top:96px}
+.sky-dawn .sun-moon,.sky-dusk .sun-moon{top:128px}
+/* Planting spots restyled as soil plots (48px touch target). */
+.plant-spot{width:48px;height:36px;border-radius:50%;
+  background:radial-gradient(ellipse at 50% 42%,#F1E3C9,#D8B98C 78%);
+  border:2px dashed rgba(53,75,58,.6);color:#354B3A;
+  box-shadow:0 3px 6px rgba(53,75,58,.22),inset 0 -3px 5px rgba(183,124,101,.35)}
+.plant-spot:hover,.plant-spot:focus-visible{background:radial-gradient(ellipse at 50% 42%,#fff6df,#E8CFA3 78%);border-style:solid}
+.spot-field.is-placing .plant-spot{border-color:#B77C65}
+/* HUD shell */
+.hud-top{z-index:12;pointer-events:none}
+.hud-top-side{display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
+.hud-pill{background:rgba(255,253,246,.88);border:1px solid var(--line);border-radius:999px;
+  padding:5px 12px;font-size:.82rem;font-weight:700;color:var(--forest);white-space:nowrap}
+.sky-night .hud-pill{background:rgba(53,75,58,.82);color:#F1E3C9}
+.hud-icon-btn{pointer-events:auto;width:48px;height:48px;border-radius:50%;
+  border:1px solid var(--line);background:rgba(255,253,246,.92);font-size:20px;
+  display:grid;place-items:center;box-shadow:0 4px 12px rgba(53,75,58,.16)}
+.hud-bottom{position:absolute;inset-inline:12px;bottom:12px;z-index:12;
+  display:flex;gap:8px;padding:8px;border-radius:20px;
+  background:rgba(241,227,201,.82);backdrop-filter:blur(8px);
+  border:1px solid rgba(216,185,140,.7);box-shadow:0 10px 24px rgba(53,75,58,.2)}
+.hud-btn{flex:1;min-height:48px;border:1px solid var(--line);border-radius:14px;
+  background:rgba(255,253,246,.94);color:var(--forest);font-weight:700;
+  display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 6px}
+.hud-btn-primary{background:#354B3A;color:#F1E3C9;border-color:#354B3A}
+.hud-btn-primary:disabled{background:#B8C99B;color:#354B3A;cursor:not-allowed;opacity:.75}
+.hud-btn[aria-pressed="true"]{background:#B77C65;color:#fff;border-color:#B77C65}
+.hud-badge{background:#B77C65;color:#fff;border-radius:999px;min-width:22px;
+  padding:1px 7px;font-size:.8rem;line-height:1.4}
+@media (max-width:420px){
+  .farm-scene{min-height:420px}
+  .hud-btn{font-size:.92rem}
+  .farm-overlay{padding:16px}
+}
+@media (prefers-reduced-motion:reduce){
+  .plant-spot{animation:none}
+  .hud-btn,.hud-icon-btn{transition:none}
+}

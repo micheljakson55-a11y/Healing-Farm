@@ -58,35 +58,132 @@
         </section>
 
         <div class="farm-card">
+          <!-- ===== Main Meadow: layered inline SVG farm canvas =====
+               Layer order (back → front): sky life (stars/sun/birds) →
+               SVG background hills → midground cottage/fence/pond/path →
+               foreground meadow + 10 planting beds → trees → spots →
+               grain texture → HUD. Planting logic lives in app.js;
+               this markup is purely the visual foundation. -->
           <div class="farm-scene sky-day" id="farmScene">
             <div class="stars" id="stars" aria-hidden="true"></div>
-            <div class="fireflies" id="fireflies" aria-hidden="true" hidden></div>
             <div class="sun-moon" id="sunMoon" aria-hidden="true"></div>
-            <svg class="landscape" viewBox="0 0 400 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-              <path class="hill hill-back" d="M0 150 Q90 96 190 138 T400 126 V240 H0 Z"/>
-              <path class="hill hill-mid" d="M0 178 Q110 132 225 168 T400 160 V240 H0 Z"/>
-              <path class="hill hill-front" d="M0 208 Q130 172 260 198 T400 194 V240 H0 Z"/>
+            <div class="birds" id="birds" aria-hidden="true" hidden><span>⌒</span><span>⌒</span><span>⌒</span></div>
+
+            <svg class="meadow-svg" viewBox="0 0 400 440" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+              <defs>
+                <filter id="meadowGrain" x="0" y="0" width="100%" height="100%">
+                  <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/>
+                  <feColorMatrix type="saturate" values="0"/>
+                </filter>
+                <filter id="softShadow" x="-40%" y="-40%" width="180%" height="180%">
+                  <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#354B3A" flood-opacity="0.22"/>
+                </filter>
+                <linearGradient id="pondWater" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#B9CFC6"/><stop offset="1" stop-color="#8DA9A0"/>
+                </linearGradient>
+                <g id="grassTuft">
+                  <path d="M0 0 Q-4 -12 -8 -16 M0 0 Q0 -14 2 -19 M0 0 Q5 -11 9 -15" fill="none" stroke="#78966C" stroke-width="2.4" stroke-linecap="round"/>
+                </g>
+                <g id="fenceRun">
+                  <rect x="0" y="-16" width="5" height="22" rx="2" fill="#B98A5E"/>
+                  <rect x="26" y="-16" width="5" height="22" rx="2" fill="#B98A5E"/>
+                  <rect x="52" y="-16" width="5" height="22" rx="2" fill="#B98A5E"/>
+                  <rect x="-3" y="-12" width="63" height="4" rx="2" fill="#D8B98C"/>
+                  <rect x="-3" y="-4" width="63" height="4" rx="2" fill="#D8B98C"/>
+                </g>
+              </defs>
+
+              <!-- BACKGROUND: distant hills + tree line -->
+              <g class="layer layer-back">
+                <path class="hill hill-back" d="M0 218 Q80 164 175 202 T400 188 V440 H0 Z"/>
+                <g fill="#78966C" opacity=".55">
+                  <circle cx="330" cy="196" r="17"/><circle cx="356" cy="188" r="21"/><circle cx="382" cy="198" r="15"/>
+                  <circle cx="18" cy="206" r="14"/><circle cx="42" cy="198" r="18"/>
+                </g>
+                <path class="hill hill-mid" d="M0 252 Q105 208 220 240 T400 232 V440 H0 Z"/>
+              </g>
+
+              <!-- MIDGROUND: cottage, fences, pond, path -->
+              <g class="layer layer-mid">
+                <g class="cottage-svg" filter="url(#softShadow)" transform="translate(30 196)">
+                  <ellipse cx="46" cy="88" rx="46" ry="7" fill="#354B3A" opacity=".16"/>
+                  <rect x="16" y="38" width="60" height="48" rx="5" fill="#F1E3C9"/>
+                  <rect x="16" y="38" width="60" height="48" rx="5" fill="none" stroke="#D8B98C" stroke-width="2"/>
+                  <path d="M8 42 L46 10 L84 42 Z" fill="#B77C65"/>
+                  <path d="M8 42 L46 10 L84 42" fill="none" stroke="#9C6350" stroke-width="3" stroke-linejoin="round"/>
+                  <rect x="64" y="16" width="9" height="18" fill="#C9A189"/>
+                  <rect x="39" y="58" width="15" height="28" rx="7" fill="#8A6844"/>
+                  <circle cx="50" cy="72" r="1.8" fill="#F1E3C9"/>
+                  <rect x="23" y="48" width="11" height="11" rx="2" fill="#FFE9A3" stroke="#D8B98C" stroke-width="2"/>
+                  <rect x="59" y="48" width="11" height="11" rx="2" fill="#FFE9A3" stroke="#D8B98C" stroke-width="2"/>
+                  <path d="M12 86 Q46 78 80 86" stroke="#B8C99B" stroke-width="5" fill="none" stroke-linecap="round"/>
+                </g>
+                <use href="#fenceRun" transform="translate(118 268)"/>
+                <use href="#fenceRun" transform="translate(318 262)"/>
+                <g id="farmPath" hidden>
+                  <path d="M196 440 C186 398 220 378 206 342 C196 316 150 306 108 292" fill="none" stroke="#D8B98C" stroke-width="17" stroke-linecap="round" opacity=".55"/>
+                  <path d="M196 440 C186 398 220 378 206 342 C196 316 150 306 108 292" fill="none" stroke="#F1E3C9" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 11" opacity=".75"/>
+                </g>
+                <g id="pond" hidden>
+                  <ellipse cx="322" cy="342" rx="62" ry="17" fill="url(#pondWater)"/>
+                  <ellipse cx="304" cy="337" rx="30" ry="6" fill="#E8E9D5" opacity=".55"/>
+                  <g fill="#CFC8B4"><ellipse cx="262" cy="348" rx="9" ry="5"/><ellipse cx="284" cy="355" rx="7" ry="4"/><ellipse cx="366" cy="352" rx="10" ry="5"/><ellipse cx="346" cy="332" rx="7" ry="4"/></g>
+                </g>
+              </g>
+
+              <!-- FOREGROUND: meadow, 10 planting beds, grass, front fence -->
+              <g class="layer layer-front">
+                <path class="hill hill-front" d="M0 292 Q120 258 255 284 T400 278 V440 H0 Z"/>
+                <g class="planting-beds" fill="#D8B98C" opacity=".34">
+                  <ellipse cx="105" cy="272" rx="88" ry="13"/><ellipse cx="298" cy="272" rx="88" ry="13"/>
+                  <ellipse cx="105" cy="300" rx="92" ry="14"/><ellipse cx="298" cy="300" rx="92" ry="14"/>
+                  <ellipse cx="105" cy="330" rx="96" ry="15"/><ellipse cx="298" cy="330" rx="96" ry="15"/>
+                  <ellipse cx="105" cy="362" rx="100" ry="16"/><ellipse cx="298" cy="362" rx="100" ry="16"/>
+                  <ellipse cx="105" cy="396" rx="104" ry="17"/><ellipse cx="298" cy="396" rx="104" ry="17"/>
+                </g>
+                <g opacity=".8">
+                  <use href="#grassTuft" transform="translate(26 318)"/><use href="#grassTuft" transform="translate(196 306) scale(.8)"/>
+                  <use href="#grassTuft" transform="translate(376 322)"/><use href="#grassTuft" transform="translate(48 386) scale(1.15)"/>
+                  <use href="#grassTuft" transform="translate(204 404)"/><use href="#grassTuft" transform="translate(368 392) scale(1.1)"/>
+                </g>
+                <use href="#fenceRun" transform="translate(-8 438) scale(1.15)"/>
+                <use href="#fenceRun" transform="translate(338 438) scale(1.15)"/>
+              </g>
+
+              <!-- soft paper-like grain over the whole scene -->
+              <rect class="meadow-grain" width="400" height="440" filter="url(#meadowGrain)" opacity=".05"/>
             </svg>
-            <svg class="farm-path" id="farmPath" viewBox="0 0 400 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true" hidden><path d="M196 240 C 186 214, 214 204, 202 182 C 192 164, 206 154, 200 138" fill="none" stroke="#C99A63" stroke-width="13" stroke-linecap="round" opacity=".45"/><path d="M196 240 C 186 214, 214 204, 202 182 C 192 164, 206 154, 200 138" fill="none" stroke="#e3c493" stroke-width="7" stroke-linecap="round" stroke-dasharray="2 9" opacity=".7"/></svg>
+
             <div class="stones" id="stones" aria-hidden="true"></div>
             <div class="grass" id="grass" aria-hidden="true"></div>
-            <div class="birds" id="birds" aria-hidden="true" hidden><span>⌒</span><span>⌒</span><span>⌒</span></div>
             <div class="butterflies" id="butterflies" aria-hidden="true" hidden><span>🦋</span><span>🦋</span><span>🦋</span></div>
-            <div class="pond" id="pond" aria-hidden="true" hidden></div>
             <div class="bench" id="bench" aria-hidden="true" hidden>🪑</div>
             <div class="companion" id="companion" aria-hidden="true" hidden>🦊</div>
-            <div class="cottage" aria-hidden="true"><svg viewBox="0 0 120 96"><rect x="34" y="44" width="52" height="42" rx="4" fill="#F1E3C9"/><rect x="34" y="44" width="52" height="42" rx="4" fill="none" stroke="#D8B98C" stroke-width="2"/><path d="M26 48 L60 18 L94 48 Z" fill="#B77C65"/><path d="M26 48 L60 18 L94 48" fill="none" stroke="#9c6350" stroke-width="3" stroke-linejoin="round"/><rect x="78" y="24" width="9" height="18" fill="#c9a189"/><rect x="53" y="62" width="14" height="24" rx="6" fill="#8a6844"/><circle cx="63" cy="74" r="1.8" fill="#F1E3C9"/><rect x="40" y="54" width="11" height="11" rx="2" fill="#ffe9a3" stroke="#D8B98C" stroke-width="2"/><rect x="70" y="54" width="11" height="11" rx="2" fill="#ffe9a3" stroke="#D8B98C" stroke-width="2"/><path d="M30 86 Q60 78 90 86" stroke="#B8C99B" stroke-width="5" fill="none" stroke-linecap="round"/></svg></div>
-            <div class="soil" aria-hidden="true"></div>
+            <div class="fireflies" id="fireflies" aria-hidden="true" hidden></div>
             <div class="tree-field" id="treeField" role="img" aria-label="Your farm landscape"></div>
             <div class="spot-field" id="spotField" hidden></div>
             <div class="flowers" id="flowers" aria-hidden="true" hidden></div>
-            <div class="farm-overlay">
+
+            <!-- HUD top bar: identity + tree count + streak + settings -->
+            <div class="farm-overlay hud-top">
               <div>
                 <p class="eyebrow" id="stageLabel">Seedling</p>
                 <h2 id="farmTitle" data-i18n="yourFarm">Your farm</h2>
                 <p id="farmSub">Every 3 clean hours earns one tree.</p>
               </div>
-              <div class="tree-total"><strong id="treeCount">0</strong><span data-i18n="treesLabel">trees</span></div>
+              <div class="hud-top-side">
+                <div class="tree-total"><strong id="treeCount">0</strong><span data-i18n="treesLabel">trees</span></div>
+                <div class="hud-pill" id="hudStreak" role="status"></div>
+                <button class="hud-icon-btn" id="hudSettingsBtn" type="button" data-i18n-aria="hudSettings" aria-label="Settings">⚙️</button>
+              </div>
+            </div>
+
+            <!-- HUD bottom bar: Plant / Edit / Inventory (48px targets,
+                 wired to the existing actions in app.js) -->
+            <div class="hud-bottom" role="group" data-i18n-aria="hudActions" aria-label="Farm actions">
+              <button class="hud-btn hud-btn-primary" id="hudPlantBtn" type="button" disabled>🌱 <span data-i18n="hudPlant">Plant</span></button>
+              <button class="hud-btn" id="hudEditBtn" type="button" aria-pressed="false">✏️ <span data-i18n="hudEdit">Edit</span></button>
+              <button class="hud-btn" id="hudInventoryBtn" type="button">🧺 <span data-i18n="hudInventory">Inventory</span> <span class="hud-badge" id="hudInventoryBadge" hidden></span></button>
             </div>
           </div>
 
