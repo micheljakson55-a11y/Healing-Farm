@@ -140,24 +140,76 @@
 
       <!-- ============ COMMUNITY: THE GATHERING GROVE ============ -->
       <section class="view" id="view-community" aria-labelledby="communityTitle" hidden>
-        <div class="page-head"><p class="eyebrow">🌿</p><h2 id="communityTitle" data-i18n="communityTitle">The Gathering Grove</h2><p data-i18n="communitySub">A multilingual place to encourage one another — opening carefully, one grove first.</p></div>
+        <div class="page-head"><p class="eyebrow">🌿</p><h2 id="communityTitle" data-i18n="communityTitle">The Gathering Grove</h2><p data-i18n="communitySub">A multilingual place to encourage one another. The English Grove is open first.</p></div>
         <div class="grove-grid">
-          <article class="panel grove-card"><span class="grove-icon" aria-hidden="true">🌳</span><h2 data-i18n="groveEnglish">English Grove</h2><p class="muted" data-i18n="groveEnDesc">Encouragement, milestones, and honest conversation in English.</p><span class="soft-count" data-i18n="grovePlanned">Planned</span></article>
-          <article class="panel grove-card" dir="rtl" lang="ar"><span class="grove-icon" aria-hidden="true">🌴</span><h2 data-i18n="groveArabic">Arabic Grove</h2><p class="muted" data-i18n="groveArDesc">تشجيع وإنجازات وحديث صادق بالعربية.</p><span class="soft-count" data-i18n="grovePlanned">Planned</span></article>
-          <article class="panel grove-card"><span class="grove-icon" aria-hidden="true">🌻</span><h2 data-i18n="groveSpanish">Spanish Grove</h2><p class="muted" data-i18n="groveEsDesc">Ánimo, logros y conversación honesta en español.</p><span class="soft-count" data-i18n="grovePlanned">Planned</span></article>
+          <article class="panel grove-card grove-open"><span class="grove-icon" aria-hidden="true">🌳</span><h2 data-i18n="groveEnglish">English Grove</h2><p class="muted" data-i18n="groveEnDesc">Encouragement, milestones, and honest conversation in English.</p><span class="soft-count" data-i18n="groveOpen">Open now</span></article>
+          <article class="panel grove-card" dir="rtl" lang="ar"><span class="grove-icon" aria-hidden="true">🌴</span><h2 data-i18n="groveArabic">Arabic Grove</h2><p class="muted" data-i18n="groveArDesc">تشجيع وإنجازات وحديث صادق بالعربية.</p><span class="soft-count" data-i18n="groveSoon">Opening soon</span><p class="hint" data-i18n="groveSoonText">Opening soon, after the English Grove is tested.</p></article>
+          <article class="panel grove-card"><span class="grove-icon" aria-hidden="true">🌻</span><h2 data-i18n="groveSpanish">Spanish Grove</h2><p class="muted" data-i18n="groveEsDesc">Ánimo, logros y conversación honesta en español.</p><span class="soft-count" data-i18n="groveSoon">Opening soon</span><p class="hint" data-i18n="groveSoonText">Opening soon, after the English Grove is tested.</p></article>
         </div>
-        <section class="panel" aria-labelledby="communitySoonTitle">
-          <h2 id="communitySoonTitle" data-i18n="communitySoonTitle">Real chat, coming carefully</h2>
-          <p data-i18n="communitySoonText">The Grove is not open yet.</p>
-          <h3 class="checkin-label" data-i18n="communityGuidelines">Community guidelines</h3>
+
+        <section class="panel" aria-labelledby="communityGuidelines">
+          <h2 id="communityGuidelines" data-i18n="communityGuidelines">Community guidelines</h2>
           <ul class="guide-list">
             <li data-i18n="guide1">Be kind.</li>
             <li data-i18n="guide2">Share honestly.</li>
             <li data-i18n="guide3">No spam.</li>
             <li data-i18n="guide4">Report harm.</li>
           </ul>
-          <button class="btn btn-primary btn-block" id="communityInterestBtn" type="button" data-i18n="communityInterest">I'm interested in the Grove</button>
-          <p class="hint" data-i18n="communityLocalNote">This only saves your interest on this device.</p>
+          <p class="muted" data-i18n="communityOpenText">The English Grove is open.</p>
+          <p class="hint" data-i18n="communitySoonText">Arabic and Spanish groves open after the English Grove is tested.</p>
+        </section>
+
+        <!-- Auth: account is OPTIONAL; the farm works anonymously. -->
+        <section class="panel" id="groveAuth" aria-labelledby="authTitle" hidden>
+          <h2 id="authTitle" data-i18n="authTitle">Join the Grove</h2>
+          <p class="muted" data-i18n="authText">A free account lets you chat.</p>
+          <form id="authForm" novalidate>
+            <label for="authEmail" data-i18n="authEmail">Email</label>
+            <input id="authEmail" type="email" autocomplete="email" required>
+            <label for="authPassword" data-i18n="authPassword">Password</label>
+            <input id="authPassword" type="password" autocomplete="current-password" required minlength="6">
+            <button class="btn btn-primary btn-block" id="authSubmit" type="submit" data-i18n="authSignIn">Sign in</button>
+          </form>
+          <button class="btn btn-ghost btn-block" id="authToggle" type="button" data-i18n="authToSignUp">New here? Create an account</button>
+          <p class="hint" id="authMsg" role="status" aria-live="polite"></p>
+        </section>
+
+        <!-- First-login profile: username + avatar emoji -->
+        <section class="panel" id="groveProfileSetup" aria-labelledby="profileSetupTitle" hidden>
+          <h2 id="profileSetupTitle" data-i18n="profileSetupTitle">Choose your Grove name</h2>
+          <p class="muted" data-i18n="profileSetupText">This name and avatar are how others will see you in chat.</p>
+          <form id="profileForm" novalidate>
+            <label for="usernameInput" data-i18n="usernameLabel">Username</label>
+            <input id="usernameInput" type="text" autocomplete="username" maxlength="24" data-i18n-placeholder="usernamePh" placeholder="e.g. quiet_gardener">
+            <p class="checkin-label" data-i18n="avatarLabel">Avatar</p>
+            <div class="chip-row" id="avatarRow" role="group" data-i18n-aria="avatarLabel" aria-label="Avatar"></div>
+            <button class="btn btn-primary btn-block" id="profileSubmit" type="submit" data-i18n="profileCreate">Enter the Grove</button>
+          </form>
+          <p class="hint" id="profileMsg" role="status" aria-live="polite"></p>
+        </section>
+
+        <!-- Real English Grove chat (Supabase) -->
+        <section class="panel chat-panel" id="groveChat" aria-labelledby="groveEnglishTitle" hidden>
+          <div class="panel-head chat-head">
+            <div><h2 id="groveEnglishTitle" data-i18n="groveEnglish">English Grove</h2><p class="hint" id="chatWho"></p></div>
+            <button class="btn btn-ghost" id="chatSignOut" type="button" data-i18n="chatSignOut">Sign out</button>
+          </div>
+          <div class="chat-messages" id="chatMessages" role="log" aria-live="polite" aria-label="English Grove"></div>
+          <p class="hint" id="chatStatus" role="status" aria-live="polite"></p>
+          <div class="reply-bar" id="replyBar" hidden>
+            <span id="replyBarText"></span>
+            <button class="btn btn-ghost" id="replyCancel" type="button" data-i18n="chatCancelReply">Cancel reply</button>
+          </div>
+          <form id="chatForm" class="chat-composer">
+            <label class="sr-only" for="chatInput" data-i18n="chatPlaceholder">Write something kind…</label>
+            <textarea id="chatInput" rows="2" maxlength="500" data-i18n-placeholder="chatPlaceholder" placeholder="Write something kind…"></textarea>
+            <button class="btn btn-primary" id="chatSend" type="submit" data-i18n="chatSend">Send</button>
+          </form>
+        </section>
+
+        <section class="panel" id="groveError" hidden>
+          <p class="muted" data-i18n="chatLoadError">Chat could not load.</p>
+          <button class="btn btn-soft btn-block" id="groveRetry" type="button" data-i18n="chatRetry">Retry</button>
         </section>
       </section>
 
@@ -493,5 +545,6 @@
   <div id="leafLayer" class="leaf-layer" aria-hidden="true"></div>
   <script src="i18n.js"></script>
   <script src="app.js"></script>
+  <script src="community.js"></script>
 </body>
 </html>

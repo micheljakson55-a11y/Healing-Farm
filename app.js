@@ -21,11 +21,12 @@
    (balance counts earned trees, planted or not), then PLANTED wherever
    the user taps. Moving a tree changes only its x/y — never the count,
    never the balance.
-   FUTURE HOOKS (not implemented, do not pretend otherwise): accounts /
-   cloud sync, the Gathering Grove community chat, Healing Farm Plus
-   subscriptions, and optional rewarded ads — see COMMUNITY_CONFIG and
-   REWARDED_ADS below. Essential support must stay free and must never
-   be interrupted by ads.
+   COMMUNITY: the Gathering Grove chat lives in community.js (Supabase,
+   lazy-loaded when the Community tab opens). English Grove is open;
+   Arabic/Spanish open after testing. Accounts are optional — the farm
+   is fully anonymous/local. Cloud sync is NOT implemented yet.
+   FUTURE HOOKS (not implemented): cloud sync, Healing Farm Plus
+   subscriptions, optional rewarded ads. Essential support stays free.
    ===================================================================== */
 
 /* ===== Change this one line to your real donation page ===== */
@@ -44,21 +45,10 @@ const THRESHOLD = 5.00;              // intended future withdrawal threshold
    only, never during SOS, never guilt-based, support stays free. */
 const REWARDED_ADS_ENABLED = false;
 function maybeProtectStreakWithAd() { return false; } // future hook only
-/* COMMUNITY + ACCOUNTS — architecture prep ONLY, nothing is connected.
-   The Gathering Grove (English / Arabic / Spanish group chat) and
-   optional accounts need a backend. Planned: Supabase (auth, Postgres,
-   realtime) with Row Level Security so users can only read/write what
-   they should; profiles table; messages with reactions/replies;
-   reports + blocks tables; moderator role; spam rate-limits.
-   Rollout: enable ONE language grove first, validate auth/moderation/
-   messaging with a small group, then open the other two. The UI shows
-   all three groves from the start but must never simulate messages.
-   Anonymous farm stays fully local; on sign-up, migrate local progress
-   once (idempotent merge keyed by tree plantedAt+spot) so no tree or
-   reward is duplicated or lost. When connecting: put ONLY the public
-   anon key + project URL here; privileged/service keys must NEVER be
-   in frontend code. */
-const COMMUNITY_CONFIG = { enabled: false, provider: "supabase", url: "", anonKey: "" };
+/* COMMUNITY: see community.js — Supabase config (public publishable key
+   only), auth, English Grove realtime chat, report/block. Cloud sync of
+   farm progress is a future step (needs a farm table + idempotent merge
+   so no tree/reward duplicates); it is not faked anywhere in the UI. */
 const STORE_KEY = "healingFarmV1";   // same key as before: old progress migrates
 const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const SUPPORTED = ["en","ar","es","fr","pt","de"];
@@ -965,7 +955,8 @@ function renderProfile() {
 
 function renderAll(justPlanted) {
   renderFarm(justPlanted); renderDashboard(); renderCheckin(); renderGrowth(); renderSosAnchor();
-  renderProgress(); renderJournal(); renderProfile(); renderCommunity();
+  renderProgress(); renderJournal(); renderProfile();
+  if (window.renderCommunity) window.renderCommunity();
   // Support ordering by focus: recovery -> SOS first; growth -> journal first.
   const stack = $("supportStack");
   if (stack) {
@@ -1138,11 +1129,6 @@ function tapPuzzle(idx) {
   renderPuzzle();
 }
 function renderGames() { renderMemory(); renderPuzzle(); }
-function renderCommunity() {
-  const btn = $("communityInterestBtn");
-  btn.textContent = state.communityInterest ? t("communityInterested") : t("communityInterest");
-  btn.disabled = !!state.communityInterest;
-}
 
 /* ---------- navigation ---------- */
 const SUBVIEWS = ["progress", "growth", "support", "journal", "profile"];
@@ -1184,6 +1170,7 @@ function showView(name) {
   });
   if (name === "more") showSubview(currentSubview);
   else stopBreathing();
+  if (name === "community" && window.initCommunity) window.initCommunity();
   window.scrollTo({ top: 0, behavior: REDUCED ? "auto" : "smooth" });
 }
 
@@ -1227,9 +1214,6 @@ function init() {
   });
   document.querySelectorAll(".subtab").forEach((b) =>
     b.addEventListener("click", () => showSubview(b.getAttribute("data-subview"))));
-  $("communityInterestBtn").addEventListener("click", () => {
-    state.communityInterest = true; save(); renderCommunity(); // local only, honestly labeled
-  });
   document.querySelectorAll("[data-memory-diff]").forEach((c) =>
     c.addEventListener("click", () => { memory.diff = c.getAttribute("data-memory-diff"); startMemory(); }));
   document.querySelectorAll("[data-puzzle-diff]").forEach((c) =>

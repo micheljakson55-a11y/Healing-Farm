@@ -1,12 +1,13 @@
 "use strict";
 /* Healing Farm service worker — caches the app shell for offline use. */
-const CACHE = "healing-farm-v8";
+const CACHE = "healing-farm-v9";
 const FONT_CACHE = "healing-farm-fonts-v1";
 const SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./community.js",
   "./i18n.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
@@ -55,6 +56,9 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Supabase API/realtime + CDN library: never cache — chat must be live,
+  // and auth tokens must never sit in a cache.
+  if (url.hostname.endsWith(".supabase.co") || url.hostname === "cdn.jsdelivr.net") return;
   if (url.origin !== self.location.origin) return; // other cross-origin goes to network
 
   // Navigations: network first, fall back to cached shell offline.
