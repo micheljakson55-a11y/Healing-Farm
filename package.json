@@ -1,0 +1,16 @@
+{
+  "name": "healing-farm",
+  "version": "1.0.0",
+  "description": "Healing Farm — Grow something positive, one tree at a time.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node -e \"console.log('Static site ready')\"",
+    "lint": "node --check server.js && node --check app.js && node --check community.js && node --check i18n.js && node --check sw.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}

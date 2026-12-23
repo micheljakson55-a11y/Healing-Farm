@@ -142,10 +142,10 @@ const DECOR_ICON = { flowers: "🌸", bench: "🪑", pond: "💧", lanterns: "�
 /* Decoration slots sit around the meadow edges, distinct from tree
    plots, so decorations never block planting. x/y in % of scene. */
 const DECOR_SLOTS = [
-  { id: 0, x: 6, y: 30 }, { id: 1, x: 94, y: 30 }, { id: 2, x: 6, y: 14 },
-  { id: 3, x: 94, y: 14 }, { id: 4, x: 50, y: 4 }, { id: 5, x: 22, y: 4 },
-  { id: 6, x: 78, y: 4 }, { id: 7, x: 50, y: 34 },
-  { id: 8, x: 80, y: 20, fixed: true }, // pond landmark (SVG pond lives here)
+  { id: 0, x: 9, y: 42 }, { id: 1, x: 91, y: 42 }, { id: 2, x: 11, y: 16 },
+  { id: 3, x: 88, y: 14 }, { id: 4, x: 48, y: 5 }, { id: 5, x: 24, y: 6 },
+  { id: 6, x: 74, y: 6 }, { id: 7, x: 52, y: 68 },
+  { id: 8, x: 78, y: 26, fixed: true }, // pond landmark (SVG pond lives here)
 ];
 const DECOR_DEFAULT_SLOT = { flowers: 0, bench: 2, pond: 8, lanterns: 1, stones: 3 };
 const SCHEMA_VERSION = 2;
@@ -736,9 +736,9 @@ function pondRipple(manual) {
   if (!pond || pond.hidden || !ripples || document.hidden) return;
   const ns = "http://www.w3.org/2000/svg";
   const el = document.createElementNS(ns, "ellipse");
-  el.setAttribute("cx", String(292 + Math.random() * 60));
-  el.setAttribute("cy", String(338 + Math.random() * 8));
-  el.setAttribute("rx", "6"); el.setAttribute("ry", "2");
+  el.setAttribute("cx", String(865 + Math.random() * 130));
+  el.setAttribute("cy", String(638 + Math.random() * 28));
+  el.setAttribute("rx", "12"); el.setAttribute("ry", "4");
   el.setAttribute("class", "pond-ripple");
   ripples.appendChild(el);
   setTimeout(() => el.remove(), 2600);
@@ -803,60 +803,101 @@ function collectEarned() {
 }
 
 const TREE_ART = [
-  // [canopy, trunk] — soft illustrated palette variations
-  ["#5d8260", "#8a6844"], ["#78966C", "#7a5a3c"], ["#4f7355", "#8a6844"],
-  ["#93b184", "#966f47"], ["#6d9a72", "#7a5a3c"], ["#a8bf97", "#8a6844"],
+  // [gradient id, highlight dot, accent dot]
+  ["url(#oakLeaf0)", "#C6E3A6", "#EBF2D8"],
+  ["url(#oakLeaf1)", "#D3EAA9", "#F2F5DC"],
+  ["url(#oakLeaf2)", "#B7DAB2", "#E5F0DC"],
 ];
 function treeStage(plantedAt) {
   const ageDays = (Date.now() - plantedAt) / (24 * HOUR);
-  if (ageDays < 1) return { name: "sapling", scale: 0.45 };
-  if (ageDays < 3) return { name: "young", scale: 0.65 };
-  if (ageDays < 7) return { name: "developing", scale: 0.85 };
-  return { name: "mature", scale: 1 };
+  if (ageDays < 1) return { name: "sapling", scale: 0.56 };
+  if (ageDays < 3) return { name: "young", scale: 0.74 };
+  if (ageDays < 7) return { name: "developing", scale: 0.90 };
+  return { name: "mature", scale: 1.06 };
 }
 function treeSVG(i, size, species, stageName) {
-  const [canopy, trunk] = TREE_ART[i % TREE_ART.length];
-  let body;
+  const [leafGrad, hiColor] = TREE_ART[i % TREE_ART.length];
+  const w = Math.round(size * 1.15);
+  const h = Math.round(size * 1.5);
+  // Shared soft elliptical ground shadow unifying every tree with the meadow.
+  const shadow = '<ellipse cx="32" cy="74" rx="' + (stageName === "sapling" ? 11 : stageName === "young" ? 16 : 21) + '" ry="5.5" fill="#2A442E" opacity="0.22"/>';
   if (stageName === "sapling") {
-    // Distinct sprout: stem + two young leaves.
-    const leaf = species === "blossom" ? "#e8b7c3" : species === "pine" ? "#4f7355" : "#93b184";
-    const leaf2 = species === "blossom" ? "#f6dbe2" : species === "pine" ? "#6d9a72" : "#78966C";
-    body = '<path d="M20 58 V34" stroke="#5d8260" stroke-width="3.5" stroke-linecap="round"/>'
-      + (species === "pine"
-        ? '<path d="M20 22 L27 36 H13 Z" fill="' + leaf + '"/><path d="M20 32 L29 46 H11 Z" fill="' + leaf2 + '"/>'
-        : '<path d="M20 40 Q6 38 5 24 Q19 25 20 40Z" fill="' + leaf + '"/>'
-          + '<path d="M20 34 Q34 32 35 18 Q21 19 20 34Z" fill="' + leaf2 + '"/>'
-          + (species === "blossom" ? '<circle cx="20" cy="30" r="3" fill="#fff3f6"/>' : ''))
-      + '<ellipse cx="20" cy="58" rx="9" ry="3" fill="#D8B98C" opacity=".8"/>';
-    return '<svg width="' + size + '" height="' + Math.round(size * 1.5) + '" viewBox="0 0 40 60" aria-hidden="true">' + body + '</svg>';
+    const soil = '<ellipse cx="32" cy="73" rx="11" ry="4" fill="#9C7A56" opacity="0.72"/><ellipse cx="32" cy="72" rx="8" ry="2.6" fill="#7D5F42" opacity="0.65"/>';
+    if (species === "pine") {
+      return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 64 82" aria-hidden="true">' + shadow + soil
+        + '<path d="M32 72 V50" stroke="#6E4F37" stroke-width="3.4" stroke-linecap="round"/>'
+        + '<path d="M32 34 L44 54 H20 Z" fill="url(#pineGrad)"/>'
+        + '<path d="M32 24 L41 41 H23 Z" fill="#63936B"/>'
+        + '<path d="M32 26 L36 36 H28 Z" fill="#8BC08E" opacity="0.6"/></svg>';
+    }
+    const lf1 = species === "blossom" ? "#F3C3D3" : "#7CB070";
+    const lf2 = species === "blossom" ? "#FCE0E8" : "#9BCB84";
+    return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 64 82" aria-hidden="true">' + shadow + soil
+      + '<path d="M32 72 Q31 58 32 45" fill="none" stroke="#6D8C56" stroke-width="3.6" stroke-linecap="round"/>'
+      + '<path d="M32 54 Q16 51 15 36 Q30 37 32 54 Z" fill="' + lf1 + '"/>'
+      + '<path d="M32 47 Q47 44 49 29 Q34 30 32 47 Z" fill="' + lf2 + '"/>'
+      + (species === "blossom"
+        ? '<circle cx="32" cy="40" r="4" fill="#FFF3F7"/><circle cx="32" cy="40" r="1.6" fill="#F5CF71"/>'
+        : '<path d="M29 44 Q23 40 20 39" stroke="#C6E4A7" stroke-width="1.3" fill="none" stroke-linecap="round"/>')
+      + '</svg>';
   }
-  // Four distinct growth variants (stage reflects real age):
-  // sapling sprout (above) -> young small canopy -> developing with
-  // branches/fruit dots -> mature full canopy.
+
   const young = stageName === "young", developing = stageName === "developing";
+  let trunk = '', canopy = '';
   if (species === "pine") {
-    body = young
-      ? '<path d="M20 14 L30 34 H25 L33 48 H7 L15 34 H10 Z" fill="#6d9a72"/>'
-      : '<path d="M20 2 L34 30 H27 L38 50 H2 L13 30 H6 Z" fill="#4f7355"/>'
-        + (developing ? '<circle cx="16" cy="34" r="2" fill="#B77C65"/><circle cx="25" cy="42" r="2" fill="#B77C65"/>'
-          : '<path d="M20 18 L30 38 H10 Z" fill="#5d8260" opacity=".55"/><circle cx="15" cy="40" r="2" fill="#B77C65"/><circle cx="26" cy="46" r="2" fill="#B77C65"/><circle cx="21" cy="30" r="2" fill="#B77C65"/>');
+    trunk = '<path d="M28 73 L30 48 H34 L36 73 Q32 76 28 73 Z" fill="url(#oakTrunk)"/>';
+    if (young) {
+      canopy = '<path d="M32 16 L49 48 H15 Z" fill="url(#pineGrad)"/>'
+        + '<path d="M32 8 L45 33 H19 Z" fill="#5D8F67"/>'
+        + '<path d="M30 14 L38 29 H26 Z" fill="#8CC091" opacity="0.45"/>';
+    } else {
+      canopy = '<path d="M32 22 L56 58 H8 Z" fill="#2A4F3B"/>'
+        + '<path d="M32 12 L52 46 H12 Z" fill="url(#pineGrad)"/>'
+        + '<path d="M32 4 L46 31 H18 Z" fill="#5F9268"/>'
+        + '<path d="M30 9 L40 26 H24 Z" fill="#90C495" opacity="0.45"/>'
+        + '<path d="M22 38 L34 32 L40 40 L26 44 Z" fill="#84B88A" opacity="0.32"/>'
+        + (developing ? '<circle cx="24" cy="48" r="2.6" fill="#B57B59"/><circle cx="39" cy="51" r="2.4" fill="#A86F4E"/>'
+          : '<circle cx="21" cy="52" r="2.6" fill="#B57B59"/><circle cx="40" cy="46" r="2.8" fill="#B57B59"/><circle cx="31" cy="34" r="2.2" fill="#C48A65"/>');
+    }
   } else if (species === "blossom") {
-    body = young
-      ? '<circle cx="20" cy="26" r="11" fill="#f0c9d4"/><circle cx="13" cy="32" r="7" fill="#e8b7c3"/><circle cx="27" cy="32" r="7" fill="#f6dbe2"/>'
-      : '<circle cx="20" cy="20" r="16" fill="#e8b7c3"/><circle cx="10" cy="28" r="10" fill="#f0c9d4"/><circle cx="30" cy="28" r="10" fill="#e8b7c3"/><circle cx="16" cy="16" r="3" fill="#fff3f6"/><circle cx="26" cy="24" r="3" fill="#fff3f6"/>'
-        + (developing ? '<circle cx="12" cy="22" r="2" fill="#fff3f6"/><circle cx="29" cy="15" r="2" fill="#fff3f6"/>' : '');
-  } else if (young) {
-    body = '<circle cx="20" cy="26" r="11" fill="' + canopy + '"/><circle cx="13" cy="32" r="7" fill="' + canopy + '" opacity=".8"/><circle cx="27" cy="32" r="7" fill="' + canopy + '" opacity=".8"/>';
+    trunk = '<path d="M27 73 Q30 60 30 42 H34 Q35 60 38 73 Q32 76 27 73 Z" fill="url(#oakTrunk)"/>'
+      + '<path d="M32 52 Q24 44 20 38" stroke="#6F4F38" stroke-width="2.6" fill="none" stroke-linecap="round"/>'
+      + '<path d="M33 49 Q41 42 46 36" stroke="#6F4F38" stroke-width="2.4" fill="none" stroke-linecap="round"/>';
+    if (young) {
+      canopy = '<circle cx="32" cy="31" r="15" fill="url(#blossomGrad)"/>'
+        + '<circle cx="20" cy="38" r="10" fill="#EBB4C8"/>'
+        + '<circle cx="44" cy="37" r="10" fill="#F6CDD9"/>'
+        + '<circle cx="27" cy="24" r="3" fill="#FFF7FA"/><circle cx="39" cy="30" r="2.5" fill="#FFF7FA"/>';
+    } else {
+      canopy = '<circle cx="32" cy="26" r="20" fill="url(#blossomGrad)"/>'
+        + '<circle cx="16" cy="36" r="13" fill="#E8ACC2"/>'
+        + '<circle cx="48" cy="35" r="13" fill="#F3C3D3"/>'
+        + '<circle cx="24" cy="20" r="11" fill="#FBE0E9" opacity="0.72"/>'
+        + '<circle cx="40" cy="22" r="9" fill="#FFF2F6" opacity="0.6"/>'
+        + '<circle cx="19" cy="31" r="2.8" fill="#FFF7FA"/><circle cx="35" cy="18" r="3" fill="#FFF7FA"/><circle cx="45" cy="31" r="2.6" fill="#FFF7FA"/>'
+        + (developing ? '' : '<circle cx="14" cy="68" r="2.2" fill="#F5C7D6" opacity="0.85"/><circle cx="47" cy="70" r="2" fill="#FBE0E9" opacity="0.85"/><circle cx="28" cy="74" r="1.8" fill="#F5C7D6" opacity="0.8"/>');
+    }
   } else {
-    body = '<circle cx="20" cy="20" r="16" fill="' + canopy + '"/><circle cx="10" cy="28" r="10" fill="' + canopy + '" opacity=".85"/><circle cx="30" cy="28" r="10" fill="' + canopy + '" opacity=".85"/>'
-      + (developing
-        ? '<path d="M20 44 Q14 36 10 32 M20 44 Q26 36 30 32" stroke="' + trunk + '" stroke-width="2.4" fill="none" stroke-linecap="round"/>'
-          + '<circle cx="15" cy="18" r="2.2" fill="#D8B98C"/><circle cx="26" cy="25" r="2.2" fill="#D8B98C"/>'
-        : '<circle cx="14" cy="15" r="2.4" fill="#E8E9D5" opacity=".7"/><circle cx="27" cy="20" r="2" fill="#E8E9D5" opacity=".6"/>');
+    trunk = '<path d="M26 73 Q29 59 29 41 H35 Q35 59 39 73 Q32 76 26 73 Z" fill="url(#oakTrunk)"/>'
+      + '<path d="M31 54 Q23 46 18 40" stroke="#6B4D35" stroke-width="2.5" fill="none" stroke-linecap="round"/>'
+      + '<path d="M33 50 Q42 43 46 37" stroke="#6B4D35" stroke-width="2.3" fill="none" stroke-linecap="round"/>';
+    if (young) {
+      canopy = '<circle cx="22" cy="38" r="11" fill="' + leafGrad + '"/>'
+        + '<circle cx="42" cy="37" r="10.5" fill="' + leafGrad + '"/>'
+        + '<circle cx="32" cy="28" r="15" fill="' + leafGrad + '"/>'
+        + '<ellipse cx="27" cy="21" rx="7" ry="4.5" fill="' + hiColor + '" opacity="0.5"/>';
+    } else {
+      canopy = '<circle cx="16" cy="36" r="13.5" fill="' + leafGrad + '"/>'
+        + '<circle cx="48" cy="35" r="13" fill="' + leafGrad + '"/>'
+        + '<circle cx="32" cy="24" r="20.5" fill="' + leafGrad + '"/>'
+        + '<ellipse cx="25" cy="15" rx="10" ry="6" fill="' + hiColor + '" opacity="0.48"/>'
+        + '<circle cx="41" cy="24" r="7" fill="' + hiColor + '" opacity="0.28"/>'
+        + (developing ? '<circle cx="20" cy="33" r="2.2" fill="#E3C18B"/><circle cx="42" cy="36" r="2.1" fill="#E3C18B"/>'
+          : '<circle cx="19" cy="31" r="2.4" fill="#E8CA94"/><circle cx="43" cy="29" r="2.3" fill="#E8CA94"/><circle cx="31" cy="19" r="2" fill="#F4DFB4" opacity="0.8"/>');
+    }
   }
-  const trunkW = young ? 3.4 : developing ? 4.4 : 5;
-  return '<svg width="' + size + '" height="' + Math.round(size * 1.5) + '" viewBox="0 0 40 60" aria-hidden="true">'
-    + body + '<rect x="' + (20 - trunkW / 2) + '" y="38" width="' + trunkW + '" height="18" rx="2" fill="' + trunk + '"/></svg>';
+  return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 64 82" aria-hidden="true">'
+    + shadow + trunk + canopy + '</svg>';
 }
 
 /* ---------- SYSTEMS 2+3: Inventory & Placement Map ----------
@@ -956,6 +997,46 @@ function renderSpots() {
     });
   }
 }
+function decorSVG(kind) {
+  if (kind === "bench") {
+    return '<svg class="decor-svg" viewBox="0 0 68 48" width="56" height="40" aria-hidden="true">'
+      + '<ellipse cx="34" cy="43" rx="28" ry="4.5" fill="#2A442E" opacity="0.22"/>'
+      + '<rect x="12" y="29" width="5" height="14" rx="1.5" fill="#63452E"/>'
+      + '<rect x="51" y="29" width="5" height="14" rx="1.5" fill="#63452E"/>'
+      + '<rect x="12" y="11" width="4.5" height="20" rx="1.5" fill="#705035"/>'
+      + '<rect x="51.5" y="11" width="4.5" height="20" rx="1.5" fill="#705035"/>'
+      + '<rect x="8" y="13" width="52" height="5.5" rx="2" fill="#B6875A" stroke="#7A5636" stroke-width="1.2"/>'
+      + '<rect x="8" y="20.5" width="52" height="5.5" rx="2" fill="#C49567" stroke="#7A5636" stroke-width="1.2"/>'
+      + '<rect x="6" y="28" width="56" height="6.5" rx="2.2" fill="#D1A475" stroke="#7A5636" stroke-width="1.2"/>'
+      + '<rect x="9" y="29.5" width="50" height="2" rx="1" fill="#E9C79B" opacity="0.55"/></svg>';
+  }
+  if (kind === "lanterns") {
+    return '<svg class="decor-svg decor-lantern-svg" viewBox="0 0 56 76" width="44" height="60" aria-hidden="true">'
+      + '<circle class="lantern-halo" cx="28" cy="24" r="24" fill="url(#lanternGlow)"/>'
+      + '<ellipse cx="28" cy="70" rx="12" ry="3.8" fill="#2A442E" opacity="0.24"/>'
+      + '<rect x="25.5" y="26" width="5" height="44" rx="2" fill="#5A4638"/>'
+      + '<rect x="20" y="66" width="16" height="5" rx="2" fill="#6F5947"/>'
+      + '<rect x="20" y="14" width="16" height="17" rx="3" fill="#FFF0BC" stroke="#5A4638" stroke-width="2"/>'
+      + '<ellipse cx="28" cy="23" rx="3.2" ry="4.5" fill="#F9C15A"/>'
+      + '<path d="M16 15 L28 6 L40 15 Z" fill="#4D3D31"/>'
+      + '<circle cx="28" cy="5.5" r="2.2" fill="#6E5847"/></svg>';
+  }
+  if (kind === "stones") {
+    return '<svg class="decor-svg" viewBox="0 0 64 36" width="52" height="30" aria-hidden="true">'
+      + '<ellipse cx="22" cy="24" rx="14" ry="7.5" fill="#B5B09B" stroke="#7E7A67" stroke-width="1.3"/>'
+      + '<ellipse cx="19" cy="21" rx="7" ry="3" fill="#DAD5C2" opacity="0.7"/>'
+      + '<ellipse cx="43" cy="21" rx="11" ry="6" fill="#C4BFA9" stroke="#7E7A67" stroke-width="1.3"/>'
+      + '<ellipse cx="40" cy="18.5" rx="5.5" ry="2.5" fill="#E6E1CF" opacity="0.7"/>'
+      + '<ellipse cx="34" cy="29" rx="7" ry="4" fill="#9E9A85"/></svg>';
+  }
+  return '<svg class="decor-svg" viewBox="0 0 68 46" width="56" height="38" aria-hidden="true">'
+    + '<ellipse cx="34" cy="40" rx="24" ry="4.5" fill="#2A442E" opacity="0.16"/>'
+    + '<path d="M18 39 Q16 28 14 21 M34 40 Q33 24 34 15 M50 39 Q52 28 54 22" stroke="#5D8A4D" stroke-width="2.4" fill="none" stroke-linecap="round"/>'
+    + '<path d="M18 36 Q10 31 8 26 Q17 28 18 36 Z M34 36 Q24 32 22 26 Q32 28 34 36 Z M50 36 Q60 31 62 26 Q52 28 50 36 Z" fill="#709F5E"/>'
+    + '<g transform="translate(14 20)"><circle cx="0" cy="-4.5" r="3.4" fill="#F5C9D7"/><circle cx="-4.3" cy="0" r="3.4" fill="#FBE2EA"/><circle cx="4.3" cy="0" r="3.4" fill="#F5C9D7"/><circle cx="0" cy="4.2" r="3.4" fill="#FBE2EA"/><circle cx="0" cy="0" r="2.6" fill="#F4CC69"/></g>'
+    + '<g transform="translate(34 14)"><circle cx="0" cy="-5" r="3.8" fill="#FFF8EC"/><circle cx="-4.8" cy="0" r="3.8" fill="#FFF2DC"/><circle cx="4.8" cy="0" r="3.8" fill="#FFF8EC"/><circle cx="0" cy="4.8" r="3.8" fill="#FFF2DC"/><circle cx="0" cy="0" r="3" fill="#E8AE52"/></g>'
+    + '<g transform="translate(54 21) scale(0.9)"><circle cx="0" cy="-4.5" r="3.4" fill="#FBE29D"/><circle cx="-4.3" cy="0" r="3.4" fill="#FFF3C8"/><circle cx="4.3" cy="0" r="3.4" fill="#FBE29D"/><circle cx="0" cy="4.2" r="3.4" fill="#FFF3C8"/><circle cx="0" cy="0" r="2.6" fill="#D58F48"/></g></svg>';
+}
 function renderDecorations() {
   const field = $("decorField");
   if (!field) return;
@@ -967,7 +1048,7 @@ function renderDecorations() {
       (placement.decorKind === d.kind ? " is-selected" : "");
     el.style.left = d.x + "%";
     el.style.bottom = d.y + "%";
-    el.textContent = d.kind === "flowers" ? "🌸🌼" : DECOR_ICON[d.kind];
+    el.innerHTML = decorSVG(d.kind);
     el.setAttribute("data-decor-kind", d.kind);
     el.setAttribute("aria-label", t("decor" + d.kind.charAt(0).toUpperCase() + d.kind.slice(1)));
     if (placement.mode !== "edit") {
@@ -1319,16 +1400,16 @@ function renderFarm(justPlanted) {
     stones.appendChild(st2);
   } }
   const grass = $("grass");
-  const grassCount = Math.min(30, 4 + n * 2);
+  const grassCount = Math.min(26, 5 + n * 2);
   if (grass.dataset.count !== String(grassCount)) { grass.innerHTML = ""; grass.dataset.count = String(grassCount);
   for (let i = 0; i < grassCount; i++) {
     const g = document.createElement("span");
     g.className = "tall-grass";
     g.style.animationDelay = (seeded(i + 2100) * 3.5).toFixed(2) + "s";
-    g.textContent = "🌾";
-    g.style.left = (seeded(i + 1500) * 96) + "%";
-    g.style.bottom = (seeded(i + 1700) * 22) + "%";
-    g.style.fontSize = (10 + seeded(i + 1900) * 7) + "px";
+    const h = 14 + Math.round(seeded(i + 1900) * 10);
+    g.innerHTML = '<svg width="16" height="' + h + '" viewBox="0 0 18 22" aria-hidden="true"><path d="M9 21 Q5 11 2 6 M9 21 Q9 9 10 2 M9 21 Q13 12 16 7" fill="none" stroke="#5A834D" stroke-width="2" stroke-linecap="round"/></svg>';
+    g.style.left = (seeded(i + 1500) * 94 + 2) + "%";
+    g.style.bottom = (seeded(i + 1700) * 28) + "%";
     grass.appendChild(g);
   } }
 
@@ -2147,9 +2228,9 @@ function clampCamera(cam, sceneW, sceneH, worldW, worldH) {
   return { scale, tx: axis(cam && cam.tx, sceneW, worldW), ty: axis(cam && cam.ty, sceneH, worldH) };
 }
 function defaultCamera(sceneW, sceneH, worldW, worldH) {
-  // Opening framing: sky/clouds and cottage in view over the main
-  // meadow; front rows reachable with a short pan down.
-  return clampCamera({ scale: 1, tx: (sceneW - worldW) / 2, ty: -(worldH - sceneH) * 0.45 },
+  // Opening framing: sky, misty mountains, cottage, waterfall and open
+  // sunlit meadow clearing all visible; pan/zoom explores the whole valley.
+  return clampCamera({ scale: 1, tx: (sceneW - worldW) / 2, ty: -(worldH - sceneH) * 0.38 },
     sceneW, sceneH, worldW, worldH);
 }
 function zoomCameraAt(cam, factor, cx, cy, sceneW, sceneH, worldW, worldH) {

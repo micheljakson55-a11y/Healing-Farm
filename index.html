@@ -58,145 +58,293 @@
         </section>
 
         <div class="farm-card">
-          <!-- ===== Main Meadow: layered inline SVG farm canvas =====
-               Layer order (back → front): sky life (stars/sun/birds) →
-               SVG background hills → midground cottage/fence/pond/path →
-               foreground meadow + 10 planting beds → trees → spots →
-               grain texture → HUD. Planting logic lives in app.js;
-               this markup is purely the visual foundation. -->
+          <!-- ===== Stage 1 Illustrated Valley World =====
+               Back -> front: painted valley panorama -> time-of-day
+               atmosphere & stars/clouds/sunbeams -> matched SVG life
+               (chimney smoke, waterfall shimmer/mist, cottage window
+               glow, winding path accents, pond with ripples/lilies) ->
+               ground stones/grass -> wildlife -> trees -> decorations ->
+               planting spots -> falling leaves -> HUD outside camera. -->
           <div class="farm-scene sky-day" id="farmScene" tabindex="0" data-i18n-aria="cameraLabel" aria-label="Farm view. Drag to look around, pinch or use plus and minus to zoom, zero to reset.">
-            <!-- Camera world: everything spatial lives in .farm-world
-                 (160% x 160% of the scene) and pans/zooms as one.
-                 HUD, popover and camera controls stay outside it.
-                 dir=ltr: the scene is never mirrored in RTL. -->
             <div class="farm-world" id="farmWorld" dir="ltr">
-            <div class="clouds" aria-hidden="true"><span class="cloud cloud-1"></span><span class="cloud cloud-2"></span><span class="cloud cloud-3"></span></div>
-            <div class="stars" id="stars" aria-hidden="true"></div>
-            <div class="sun-moon" id="sunMoon" aria-hidden="true"></div>
-            <div class="birds" id="birds" aria-hidden="true" hidden><span>⌒</span><span>⌒</span><span>⌒</span></div>
+              <!-- Painted storybook valley backdrop with CSS gradient fallback -->
+              <div class="valley-backdrop" aria-hidden="true">
+                <img class="valley-bg" src="assets/farm_valley_day.jpg" alt="" referrerpolicy="no-referrer" draggable="false" loading="eager">
+                <div class="valley-tint"></div>
+                <div class="sunbeams"></div>
+              </div>
 
-            <svg class="meadow-svg" viewBox="0 0 400 440" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-              <defs>
-                <filter id="meadowGrain" x="0" y="0" width="100%" height="100%">
-                  <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/>
-                  <feColorMatrix type="saturate" values="0"/>
-                </filter>
-                <filter id="softShadow" x="-40%" y="-40%" width="180%" height="180%">
-                  <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#354B3A" flood-opacity="0.22"/>
-                </filter>
-                <linearGradient id="pondWater" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stop-color="#B9CFC6"/><stop offset="1" stop-color="#8DA9A0"/>
-                </linearGradient>
-                <g id="grassTuft">
-                  <path d="M0 0 Q-4 -12 -8 -16 M0 0 Q0 -14 2 -19 M0 0 Q5 -11 9 -15" fill="none" stroke="#78966C" stroke-width="2.4" stroke-linecap="round"/>
-                </g>
-                <g id="fenceRun">
-                  <rect x="0" y="-16" width="5" height="22" rx="2" fill="#B98A5E"/>
-                  <rect x="26" y="-16" width="5" height="22" rx="2" fill="#B98A5E"/>
-                  <rect x="52" y="-16" width="5" height="22" rx="2" fill="#B98A5E"/>
-                  <rect x="-3" y="-12" width="63" height="4" rx="2" fill="#D8B98C"/>
-                  <rect x="-3" y="-4" width="63" height="4" rx="2" fill="#D8B98C"/>
-                </g>
-              </defs>
+              <div class="clouds" aria-hidden="true"><span class="cloud cloud-1"></span><span class="cloud cloud-2"></span><span class="cloud cloud-3"></span></div>
+              <div class="stars" id="stars" aria-hidden="true"></div>
+              <div class="sun-moon" id="sunMoon" aria-hidden="true"></div>
+              <div class="birds" id="birds" aria-hidden="true" hidden>
+                <svg class="sky-bird b1" viewBox="0 0 28 14" aria-hidden="true"><path d="M2 10 Q8 2 14 8 Q20 2 26 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                <svg class="sky-bird b2" viewBox="0 0 28 14" aria-hidden="true"><path d="M2 10 Q8 2 14 8 Q20 2 26 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                <svg class="sky-bird b3" viewBox="0 0 28 14" aria-hidden="true"><path d="M2 10 Q8 2 14 8 Q20 2 26 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              </div>
 
-              <!-- BACKGROUND: distant hills + tree line -->
-              <g class="layer layer-back">
-                <path class="hill hill-back" d="M0 218 Q80 164 175 202 T400 188 V440 H0 Z"/>
-                <g fill="#78966C" opacity=".55">
-                  <circle cx="330" cy="196" r="17"/><circle cx="356" cy="188" r="21"/><circle cx="382" cy="198" r="15"/>
-                  <circle cx="18" cy="206" r="14"/><circle cx="42" cy="198" r="18"/>
-                </g>
-                <path class="hill hill-mid" d="M0 252 Q105 208 220 240 T400 232 V440 H0 Z"/>
-              </g>
+              <!-- Shared SVG defs + animated landmarks matched 1:1 (4:3, center/center) to farm_valley_day.jpg -->
+              <svg class="meadow-svg" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+                <defs>
+                  <linearGradient id="pondWater" x1="0" y1="0" x2="0.2" y2="1">
+                    <stop offset="0" stop-color="#CBE3DC"/>
+                    <stop offset="0.45" stop-color="#8EB4AA"/>
+                    <stop offset="1" stop-color="#608A82"/>
+                  </linearGradient>
+                  <linearGradient id="pondRim" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#9B9A76" stop-opacity="0.7"/>
+                    <stop offset="1" stop-color="#5B7854" stop-opacity="0.5"/>
+                  </linearGradient>
+                  <radialGradient id="windowGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0" stop-color="#FFE7A1" stop-opacity="0.92"/>
+                    <stop offset="0.45" stop-color="#F7BC62" stop-opacity="0.42"/>
+                    <stop offset="1" stop-color="#F7BC62" stop-opacity="0"/>
+                  </radialGradient>
+                  <radialGradient id="mistGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.65"/>
+                    <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+                  </radialGradient>
+                  <linearGradient id="waterfallStreak" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.1"/>
+                    <stop offset="0.35" stop-color="#FFFFFF" stop-opacity="0.75"/>
+                    <stop offset="0.85" stop-color="#E7F5F2" stop-opacity="0.6"/>
+                    <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+                  </linearGradient>
+                  <linearGradient id="smokeGrad" x1="0" y1="1" x2="0" y2="0">
+                    <stop offset="0" stop-color="#FFFBF2" stop-opacity="0.6"/>
+                    <stop offset="1" stop-color="#FFFBF2" stop-opacity="0"/>
+                  </linearGradient>
+                  <!-- Shared gradients for storybook illustrated trees -->
+                  <linearGradient id="oakTrunk" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0" stop-color="#6B4D35"/>
+                    <stop offset="0.45" stop-color="#8C6746"/>
+                    <stop offset="1" stop-color="#5C402B"/>
+                  </linearGradient>
+                  <radialGradient id="oakLeaf0" cx="35%" cy="28%" r="72%">
+                    <stop offset="0" stop-color="#8FC07F"/><stop offset="0.55" stop-color="#5A8B5B"/><stop offset="1" stop-color="#385E40"/>
+                  </radialGradient>
+                  <radialGradient id="oakLeaf1" cx="36%" cy="26%" r="72%">
+                    <stop offset="0" stop-color="#A6CF84"/><stop offset="0.55" stop-color="#6D9B60"/><stop offset="1" stop-color="#436A42"/>
+                  </radialGradient>
+                  <radialGradient id="oakLeaf2" cx="35%" cy="28%" r="72%">
+                    <stop offset="0" stop-color="#7BB07E"/><stop offset="0.58" stop-color="#4C7D58"/><stop offset="1" stop-color="#2E533B"/>
+                  </radialGradient>
+                  <radialGradient id="pineGrad" cx="34%" cy="26%" r="78%">
+                    <stop offset="0" stop-color="#6E9E75"/><stop offset="0.55" stop-color="#3F6E52"/><stop offset="1" stop-color="#264837"/>
+                  </radialGradient>
+                  <radialGradient id="blossomGrad" cx="36%" cy="28%" r="74%">
+                    <stop offset="0" stop-color="#FFF1F5"/><stop offset="0.52" stop-color="#F2BDD0"/><stop offset="1" stop-color="#C87E99"/>
+                  </radialGradient>
+                  <radialGradient id="lanternGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0" stop-color="#FFEBA8" stop-opacity="0.95"/>
+                    <stop offset="0.4" stop-color="#F5B85A" stop-opacity="0.45"/>
+                    <stop offset="1" stop-color="#F5B85A" stop-opacity="0"/>
+                  </radialGradient>
+                  <filter id="meadowGrain" x="0" y="0" width="100%" height="100%">
+                    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/>
+                    <feColorMatrix type="saturate" values="0"/>
+                  </filter>
+                </defs>
 
-              <!-- MIDGROUND: cottage, fences, pond, path -->
-              <g class="layer layer-mid">
-                <g class="cottage-svg" filter="url(#softShadow)" transform="translate(30 196)">
-                  <ellipse cx="46" cy="88" rx="46" ry="7" fill="#354B3A" opacity=".16"/>
-                  <rect x="16" y="38" width="60" height="48" rx="5" fill="#F1E3C9"/>
-                  <rect x="16" y="38" width="60" height="48" rx="5" fill="none" stroke="#D8B98C" stroke-width="2"/>
-                  <path d="M8 42 L46 10 L84 42 Z" fill="#B77C65"/>
-                  <path d="M8 42 L46 10 L84 42" fill="none" stroke="#9C6350" stroke-width="3" stroke-linejoin="round"/>
-                  <rect x="64" y="16" width="9" height="18" fill="#C9A189"/>
-                  <rect x="39" y="58" width="15" height="28" rx="7" fill="#8A6844"/>
-                  <circle cx="50" cy="72" r="1.8" fill="#F1E3C9"/>
-                  <rect x="23" y="48" width="11" height="11" rx="2" fill="#FFE9A3" stroke="#D8B98C" stroke-width="2"/>
-                  <rect x="59" y="48" width="11" height="11" rx="2" fill="#FFE9A3" stroke="#D8B98C" stroke-width="2"/>
-                  <path d="M12 86 Q46 78 80 86" stroke="#B8C99B" stroke-width="5" fill="none" stroke-linecap="round"/>
+                <!-- Animated chimney smoke wisps aligned with cottage chimney -->
+                <g class="chimney-smoke" aria-hidden="true">
+                  <circle class="smoke-puff s1" cx="272" cy="294" r="14" fill="url(#smokeGrad)"/>
+                  <circle class="smoke-puff s2" cx="288" cy="268" r="18" fill="url(#smokeGrad)"/>
+                  <circle class="smoke-puff s3" cx="310" cy="238" r="22" fill="url(#smokeGrad)"/>
                 </g>
-                <use href="#fenceRun" transform="translate(118 268)"/>
-                <use href="#fenceRun" transform="translate(318 262)"/>
+
+                <!-- Warm cottage window & porch glow (brightens gently at dusk & night) -->
+                <g class="cottage-glow" aria-hidden="true">
+                  <circle cx="233" cy="447" r="34" fill="url(#windowGlow)"/>
+                  <circle cx="294" cy="451" r="34" fill="url(#windowGlow)"/>
+                  <circle cx="272" cy="368" r="26" fill="url(#windowGlow)"/>
+                  <circle cx="394" cy="390" r="30" fill="url(#windowGlow)"/>
+                  <circle cx="430" cy="450" r="34" fill="url(#windowGlow)"/>
+                  <circle cx="394" cy="462" r="42" fill="url(#windowGlow)" opacity="0.55"/>
+                </g>
+
+                <!-- Animated waterfall shimmer streaks & soft basin mist -->
+                <g class="waterfall-fx" aria-hidden="true">
+                  <rect class="wf-streak wf1" x="706" y="366" width="12" height="102" rx="6" fill="url(#waterfallStreak)"/>
+                  <rect class="wf-streak wf2" x="729" y="362" width="15" height="110" rx="7" fill="url(#waterfallStreak)"/>
+                  <rect class="wf-streak wf3" x="752" y="370" width="10" height="96" rx="5" fill="url(#waterfallStreak)"/>
+                  <ellipse class="wf-mist" cx="732" cy="476" rx="56" ry="20" fill="url(#mistGlow)"/>
+                  <ellipse class="wf-mist wf-mist2" cx="712" cy="482" rx="34" ry="12" fill="url(#mistGlow)"/>
+                  <path class="stream-glint g1" d="M685 505 Q710 500 735 506" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" opacity="0.6"/>
+                  <path class="stream-glint g2" d="M740 522 Q770 518 798 523" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" opacity="0.5"/>
+                  <path class="stream-glint g3" d="M645 524 Q672 519 696 525" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" opacity="0.45"/>
+                </g>
+
+                <!-- Stepping-stone garden path expansion (appears as farm grows >= 3 trees) -->
                 <g id="farmPath" hidden>
-                  <path d="M196 440 C186 398 220 378 206 342 C196 316 150 306 108 292" fill="none" stroke="#D8B98C" stroke-width="17" stroke-linecap="round" opacity=".55"/>
-                  <path d="M196 440 C186 398 220 378 206 342 C196 316 150 306 108 292" fill="none" stroke="#F1E3C9" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 11" opacity=".75"/>
+                  <g fill="#E4D4B5" stroke="#B7A27E" stroke-width="1.5" opacity="0.88">
+                    <ellipse cx="486" cy="596" rx="18" ry="8"/>
+                    <ellipse cx="520" cy="618" rx="20" ry="8.5"/>
+                    <ellipse cx="560" cy="642" rx="17" ry="7.5"/>
+                    <ellipse cx="590" cy="672" rx="21" ry="9"/>
+                    <ellipse cx="622" cy="706" rx="18" ry="8"/>
+                    <ellipse cx="604" cy="744" rx="22" ry="9.5"/>
+                    <ellipse cx="568" cy="784" rx="20" ry="9"/>
+                    <ellipse cx="546" cy="828" rx="24" ry="10"/>
+                  </g>
                 </g>
+
+                <!-- Illustrated meadow pond (fixed landmark when unlocked at 25 trees) -->
                 <g id="pond" hidden>
-                  <ellipse cx="322" cy="342" rx="62" ry="17" fill="url(#pondWater)"/>
-                  <g id="pondRipples" fill="none" stroke="#E8E9D5" stroke-width="1.6"></g>
-                  <ellipse cx="304" cy="337" rx="30" ry="6" fill="#E8E9D5" opacity=".55"/>
-                  <g fill="#CFC8B4"><ellipse cx="262" cy="348" rx="9" ry="5"/><ellipse cx="284" cy="355" rx="7" ry="4"/><ellipse cx="366" cy="352" rx="10" ry="5"/><ellipse cx="346" cy="332" rx="7" ry="4"/></g>
-                  <g class="pond-lilies"><ellipse cx="300" cy="346" rx="11" ry="4" fill="#78966C"/><ellipse cx="340" cy="350" rx="9" ry="3.5" fill="#93B184"/><circle cx="300" cy="343" r="3" fill="#F0C9D4"/><circle cx="340" cy="347" r="2.4" fill="#FFF3F6"/></g>
-                  <g class="pond-reeds" stroke="#5D8260" stroke-width="2.4" stroke-linecap="round" fill="none"><path d="M258 350 Q254 332 250 326"/><path d="M264 352 Q264 334 268 328"/><path d="M382 348 Q386 332 390 326"/></g>
+                  <ellipse cx="930" cy="656" rx="146" ry="52" fill="url(#pondRim)"/>
+                  <ellipse cx="930" cy="652" rx="134" ry="44" fill="url(#pondWater)"/>
+                  <ellipse cx="930" cy="650" rx="124" ry="37" fill="none" stroke="#D9ECE7" stroke-width="2" opacity="0.45"/>
+                  <g id="pondRipples" fill="none" stroke="#F4FBF8" stroke-width="2.2"></g>
+                  <ellipse cx="892" cy="636" rx="54" ry="11" fill="#F0F8F5" opacity="0.4"/>
+                  <ellipse cx="964" cy="662" rx="30" ry="6" fill="#F0F8F5" opacity="0.28"/>
+                  <!-- Shoreline river stones -->
+                  <g stroke="#7C7A68" stroke-width="1.2">
+                    <ellipse cx="804" cy="658" rx="20" ry="11" fill="#B9B5A2"/>
+                    <ellipse cx="834" cy="678" rx="14" ry="8" fill="#A5A28E"/>
+                    <ellipse cx="1044" cy="672" rx="18" ry="10" fill="#B9B5A2"/>
+                    <ellipse cx="1016" cy="620" rx="14" ry="8" fill="#CBC6B2"/>
+                    <ellipse cx="848" cy="614" rx="13" ry="7" fill="#CBC6B2"/>
+                  </g>
+                  <!-- Lily pads + blooming lotuses -->
+                  <g class="pond-lilies">
+                    <path d="M876 664 A22 9 0 1 1 898 656 L886 660 Z" fill="#6F9A66"/>
+                    <path d="M962 652 A18 7.5 0 1 1 982 647 L970 650 Z" fill="#81AD74"/>
+                    <g transform="translate(888 652)">
+                      <ellipse cx="-6" cy="0" rx="6" ry="3" fill="#F4C7D5" transform="rotate(-18)"/>
+                      <ellipse cx="6" cy="0" rx="6" ry="3" fill="#F4C7D5" transform="rotate(18)"/>
+                      <ellipse cx="0" cy="-2" rx="5" ry="3.5" fill="#FFF2F6"/>
+                      <circle cx="0" cy="-1" r="2.2" fill="#F5CF71"/>
+                    </g>
+                    <g transform="translate(972 644) scale(0.85)">
+                      <ellipse cx="-5" cy="0" rx="5" ry="2.8" fill="#FFF5F8" transform="rotate(-15)"/>
+                      <ellipse cx="5" cy="0" rx="5" ry="2.8" fill="#F4C7D5" transform="rotate(15)"/>
+                      <circle cx="0" cy="-1" r="2" fill="#F5CF71"/>
+                    </g>
+                  </g>
+                  <!-- Swaying cattails & reeds -->
+                  <g class="pond-reeds" fill="none" stroke-linecap="round">
+                    <path d="M808 656 Q800 618 792 598" stroke="#4F7950" stroke-width="3.6"/>
+                    <path d="M820 660 Q822 624 828 604" stroke="#628C5C" stroke-width="3.2"/>
+                    <ellipse cx="792" cy="598" rx="4.2" ry="11" fill="#7D5236" transform="rotate(-18 792 598)"/>
+                    <path d="M1050 666 Q1058 626 1068 606" stroke="#4F7950" stroke-width="3.6"/>
+                    <path d="M1038 662 Q1038 632 1044 612" stroke="#628C5C" stroke-width="3"/>
+                    <ellipse cx="1068" cy="606" rx="4" ry="10" fill="#7D5236" transform="rotate(20 1068 606)"/>
+                  </g>
                 </g>
-              </g>
 
-              <!-- FOREGROUND: meadow, 10 planting beds, grass, front fence -->
-              <g class="layer layer-front">
-                <path class="hill hill-front" d="M0 292 Q120 258 255 284 T400 278 V440 H0 Z"/>
-                <g class="planting-beds" fill="#D8B98C" opacity=".34">
-                  <ellipse cx="105" cy="272" rx="88" ry="13"/><ellipse cx="298" cy="272" rx="88" ry="13"/>
-                  <ellipse cx="105" cy="300" rx="92" ry="14"/><ellipse cx="298" cy="300" rx="92" ry="14"/>
-                  <ellipse cx="105" cy="330" rx="96" ry="15"/><ellipse cx="298" cy="330" rx="96" ry="15"/>
-                  <ellipse cx="105" cy="362" rx="100" ry="16"/><ellipse cx="298" cy="362" rx="100" ry="16"/>
-                  <ellipse cx="105" cy="396" rx="104" ry="17"/><ellipse cx="298" cy="396" rx="104" ry="17"/>
+                <!-- Subtle foreground grass tufts anchored along lower meadow edge -->
+                <g class="meadow-tufts" stroke="#5A834D" stroke-width="2.6" fill="none" stroke-linecap="round" opacity="0.72">
+                  <path class="grass-tuft-sway" d="M84 812 Q74 786 64 776 M84 812 Q84 782 88 770 M84 812 Q96 788 106 780"/>
+                  <path class="grass-tuft-sway" d="M320 842 Q312 818 302 808 M320 842 Q322 816 326 806 M320 842 Q332 820 340 812"/>
+                  <path class="grass-tuft-sway" d="M760 854 Q750 830 742 820 M760 854 Q762 828 766 816 M760 854 Q772 832 780 824"/>
+                  <path class="grass-tuft-sway" d="M1098 818 Q1090 794 1080 784 M1098 818 Q1100 790 1104 778 M1098 818 Q1112 796 1120 788"/>
+                  <path class="grass-tuft-sway" d="M168 656 Q160 638 152 630 M168 656 Q170 636 173 628 M168 656 Q178 640 185 633"/>
+                  <path class="grass-tuft-sway" d="M1116 618 Q1110 600 1102 592 M1116 618 Q1118 598 1121 590 M1116 618 Q1127 602 1134 595"/>
                 </g>
-                <g opacity=".8">
-                  <use class="grass-tuft-sway" href="#grassTuft" transform="translate(26 318)"/><use class="grass-tuft-sway" href="#grassTuft" transform="translate(196 306) scale(.8)"/>
-                  <use class="grass-tuft-sway" href="#grassTuft" transform="translate(376 322)"/><use class="grass-tuft-sway" href="#grassTuft" transform="translate(48 386) scale(1.15)"/>
-                  <use class="grass-tuft-sway" href="#grassTuft" transform="translate(204 404)"/><use class="grass-tuft-sway" href="#grassTuft" transform="translate(368 392) scale(1.1)"/>
-                </g>
-                <use href="#fenceRun" transform="translate(-8 438) scale(1.15)"/>
-                <use href="#fenceRun" transform="translate(338 438) scale(1.15)"/>
-              </g>
 
-              <!-- LIVING DETAILS: bushes, mushrooms, rocks, flower clusters.
-                   Static SVG (persistent ambient layer — renderFarm
-                   never rebuilds it); sway is CSS transform-only. -->
-              <g class="living-details">
-                <g class="bush" fill="#6D9A72"><circle cx="140" cy="282" r="13"/><circle cx="156" cy="276" r="16"/><circle cx="172" cy="283" r="12"/><circle cx="150" cy="270" r="3" fill="#E8B7C3"/><circle cx="164" cy="278" r="2.6" fill="#F6DBE2"/></g>
-                <g class="bush" fill="#5D8260"><circle cx="238" cy="296" r="11"/><circle cx="252" cy="290" r="14"/><circle cx="266" cy="297" r="10"/></g>
-                <g class="bush" fill="#78966C"><circle cx="24" cy="336" r="12"/><circle cx="40" cy="330" r="15"/><circle cx="56" cy="337" r="11"/><circle cx="36" cy="324" r="2.8" fill="#FFE9A3"/></g>
-                <g class="bush" fill="#6D9A72"><circle cx="352" cy="300" r="10"/><circle cx="365" cy="295" r="13"/><circle cx="378" cy="301" r="9"/></g>
-                <g class="mushrooms"><g transform="translate(88 372)"><rect x="-2.5" y="-7" width="5" height="8" rx="2" fill="#F1E3C9"/><path d="M-9 -6 Q0 -17 9 -6 Z" fill="#B77C65"/><circle cx="-3" cy="-10" r="1.6" fill="#FFF3F6"/><circle cx="3.5" cy="-8.5" r="1.3" fill="#FFF3F6"/></g><g transform="translate(104 378) scale(.7)"><rect x="-2.5" y="-7" width="5" height="8" rx="2" fill="#F1E3C9"/><path d="M-9 -6 Q0 -17 9 -6 Z" fill="#C99A63"/></g><g transform="translate(330 388)"><rect x="-2.5" y="-7" width="5" height="8" rx="2" fill="#F1E3C9"/><path d="M-9 -6 Q0 -17 9 -6 Z" fill="#B77C65"/><circle cx="0" cy="-11" r="1.6" fill="#FFF3F6"/></g></g>
-                <g class="rocks" fill="#CFC8B4"><ellipse cx="196" cy="356" rx="12" ry="6"/><ellipse cx="210" cy="360" rx="8" ry="4.5" fill="#B8AF97"/><ellipse cx="70" cy="404" rx="13" ry="6.5"/><ellipse cx="300" cy="416" rx="11" ry="5.5" fill="#B8AF97"/></g>
-                <g class="flower-cluster flower-sway"><g transform="translate(120 402)"><circle cx="0" cy="-6" r="4" fill="#F0C9D4"/><circle cx="-6" cy="0" r="4" fill="#F6DBE2"/><circle cx="6" cy="0" r="4" fill="#F0C9D4"/><circle cx="0" cy="0" r="3" fill="#FFE9A3"/></g><g transform="translate(142 410) scale(.8)"><circle cx="0" cy="-6" r="4" fill="#FFF3F6"/><circle cx="-6" cy="0" r="4" fill="#F0C9D4"/><circle cx="6" cy="0" r="4" fill="#FFF3F6"/><circle cx="0" cy="0" r="3" fill="#E8CFA3"/></g></g>
-                <g class="flower-cluster flower-sway"><g transform="translate(262 330) scale(.85)"><circle cx="0" cy="-6" r="4" fill="#FFE9A3"/><circle cx="-6" cy="0" r="4" fill="#FFF6DF"/><circle cx="6" cy="0" r="4" fill="#FFE9A3"/><circle cx="0" cy="0" r="3" fill="#C99A63"/></g><g transform="translate(48 288) scale(.75)"><circle cx="0" cy="-6" r="4" fill="#F0C9D4"/><circle cx="-6" cy="0" r="4" fill="#FFF3F6"/><circle cx="6" cy="0" r="4" fill="#F0C9D4"/><circle cx="0" cy="0" r="3" fill="#FFE9A3"/></g></g>
-                <g opacity=".85"><use class="grass-tuft-sway" href="#grassTuft" transform="translate(160 340) scale(.9)"/><use class="grass-tuft-sway" href="#grassTuft" transform="translate(286 372)"/><use class="grass-tuft-sway" href="#grassTuft" transform="translate(96 428) scale(1.1)"/><use class="grass-tuft-sway" href="#grassTuft" transform="translate(240 424) scale(.95)"/></g>
-              </g>
+                <!-- Very light paper grain unifying illustration & SVG elements -->
+                <rect class="meadow-grain" width="1200" height="900" filter="url(#meadowGrain)" opacity="0.035"/>
+              </svg>
 
-              <!-- soft paper-like grain over the whole scene -->
-              <rect class="meadow-grain" width="400" height="440" filter="url(#meadowGrain)" opacity=".05"/>
-            </svg>
+              <div class="stones" id="stones" aria-hidden="true"></div>
+              <div class="grass" id="grass" aria-hidden="true"></div>
+              <div class="butterflies" id="butterflies" aria-hidden="true" hidden>
+                <svg class="bf-ambient bf-1" viewBox="0 0 36 28" aria-hidden="true">
+                  <g class="bf-wings"><ellipse cx="11" cy="11" rx="9" ry="7" fill="#F9DF9B" transform="rotate(-24 11 11)"/><ellipse cx="25" cy="11" rx="9" ry="7" fill="#F9DF9B" transform="rotate(24 25 11)"/><ellipse cx="13" cy="20" rx="5.5" ry="4.5" fill="#F4C776"/><ellipse cx="23" cy="20" rx="5.5" ry="4.5" fill="#F4C776"/></g>
+                  <path d="M18 7 V22" stroke="#5B4A38" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                <svg class="bf-ambient bf-2" viewBox="0 0 36 28" aria-hidden="true">
+                  <g class="bf-wings"><ellipse cx="11" cy="11" rx="9" ry="7" fill="#DFD1F2" transform="rotate(-24 11 11)"/><ellipse cx="25" cy="11" rx="9" ry="7" fill="#DFD1F2" transform="rotate(24 25 11)"/><ellipse cx="13" cy="20" rx="5.5" ry="4.5" fill="#C9B3E6"/><ellipse cx="23" cy="20" rx="5.5" ry="4.5" fill="#C9B3E6"/></g>
+                  <path d="M18 7 V22" stroke="#53495E" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <div class="ambient-leaves" id="ambientLeaves" aria-hidden="true"></div>
+              <button class="pond-tap" id="pondTap" type="button" data-i18n-aria="pondRippleLabel" aria-label="Tap the pond for ripples" hidden></button>
+              <div class="bench" id="bench" aria-hidden="true" hidden></div>
 
-            <div class="stones" id="stones" aria-hidden="true"></div>
-            <div class="grass" id="grass" aria-hidden="true"></div>
-            <div class="butterflies" id="butterflies" aria-hidden="true" hidden><span>🦋</span><span>🦋</span></div>
-            <div class="ambient-leaves" id="ambientLeaves" aria-hidden="true"></div>
-            <button class="pond-tap" id="pondTap" type="button" data-i18n-aria="pondRippleLabel" aria-label="Tap the pond for ripples" hidden></button>
-            <div class="bench" id="bench" aria-hidden="true" hidden>🪑</div>
-            <div class="wildlife" id="wildlife">
-              <button class="wildlife-btn wildlife-rabbit" id="wildlifeRabbit" type="button" data-i18n-aria="wildlifeRabbit" aria-label="Rabbit — tap to say hello"><span aria-hidden="true">🐰</span></button>
-              <button class="wildlife-btn wildlife-birds" id="wildlifeBirds" type="button" data-i18n-aria="wildlifeBirds" aria-label="Birds — tap to listen" hidden><span aria-hidden="true">🐦</span></button>
-              <button class="wildlife-btn wildlife-butterflies" id="wildlifeButterflies" type="button" data-i18n-aria="wildlifeButterflies" aria-label="Butterflies — tap to watch them flutter" hidden><span aria-hidden="true">🦋</span></button>
-              <button class="wildlife-btn wildlife-fox" id="wildlifeFox" type="button" data-i18n-aria="wildlifeFox" aria-label="Fox — tap to say hello" hidden><span aria-hidden="true">🦊</span></button>
-            </div>
-            <div class="fireflies" id="fireflies" aria-hidden="true" hidden></div>
-            <div class="tree-field" id="treeField" role="group" aria-label="Your farm landscape"></div>
-            <div class="decor-field" id="decorField"></div>
-            <div class="spot-field" id="spotField" hidden></div>
-            <div class="spot-field decor-spot-field" id="decorSpotField" hidden></div>
-            <div class="flowers" id="flowers" aria-hidden="true" hidden></div>
+              <!-- Illustrated interactive wildlife (no raw emojis) -->
+              <div class="wildlife" id="wildlife">
+                <button class="wildlife-btn wildlife-rabbit" id="wildlifeRabbit" type="button" data-i18n-aria="wildlifeRabbit" aria-label="Rabbit — tap to say hello">
+                  <span aria-hidden="true">
+                    <svg class="animal-svg" viewBox="0 0 64 64" width="46" height="46">
+                      <ellipse cx="32" cy="54" rx="18" ry="5" fill="#354B3A" opacity="0.2"/>
+                      <circle cx="19" cy="44" r="6" fill="#FFFBF2"/>
+                      <ellipse cx="31" cy="42" rx="14" ry="11" fill="#F6EFE2" stroke="#CBBFA9" stroke-width="1.5"/>
+                      <ellipse cx="39" cy="49" rx="7" ry="4" fill="#EAE0CE"/>
+                      <ellipse cx="42" cy="28" rx="9.5" ry="8.5" fill="#FAF4E8" stroke="#CBBFA9" stroke-width="1.5"/>
+                      <ellipse class="rabbit-ear" cx="37" cy="14" rx="3.8" ry="10.5" fill="#FAF4E8" stroke="#CBBFA9" stroke-width="1.4" transform="rotate(-14 37 14)"/>
+                      <ellipse class="rabbit-ear" cx="37" cy="14" rx="1.9" ry="7" fill="#F0C7CF" transform="rotate(-14 37 14)"/>
+                      <ellipse cx="45" cy="15" rx="3.6" ry="9.5" fill="#FAF4E8" stroke="#CBBFA9" stroke-width="1.4" transform="rotate(14 45 15)"/>
+                      <ellipse cx="45" cy="15" rx="1.8" ry="6.2" fill="#F0C7CF" transform="rotate(14 45 15)"/>
+                      <circle cx="46" cy="27" r="1.9" fill="#3A3128"/>
+                      <circle cx="46.6" cy="26.3" r="0.6" fill="#FFFFFF"/>
+                      <ellipse cx="50.5" cy="30" rx="2.1" ry="1.5" fill="#E3A5B0"/>
+                      <circle cx="42" cy="31" r="2.2" fill="#F2C8CE" opacity="0.55"/>
+                    </svg>
+                  </span>
+                </button>
+                <button class="wildlife-btn wildlife-birds" id="wildlifeBirds" type="button" data-i18n-aria="wildlifeBirds" aria-label="Birds — tap to listen" hidden>
+                  <span aria-hidden="true">
+                    <svg class="animal-svg" viewBox="0 0 64 56" width="44" height="40">
+                      <ellipse cx="32" cy="48" rx="14" ry="4" fill="#354B3A" opacity="0.12"/>
+                      <path d="M12 29 L26 24 L22 36 Z" fill="#6F90A4"/>
+                      <ellipse cx="33" cy="29" rx="13" ry="10" fill="#82A4B8" stroke="#5A778A" stroke-width="1.4"/>
+                      <ellipse cx="35" cy="33" rx="9" ry="6" fill="#F3E5D0"/>
+                      <circle cx="44" cy="22" r="7.5" fill="#82A4B8" stroke="#5A778A" stroke-width="1.4"/>
+                      <path d="M51 21 L57 23 L51 26 Z" fill="#E5A258"/>
+                      <circle cx="46.5" cy="20.5" r="1.7" fill="#2A3136"/>
+                      <circle cx="47" cy="20" r="0.5" fill="#FFFFFF"/>
+                      <path class="bird-wing" d="M24 25 Q32 10 40 24 Q32 28 24 25 Z" fill="#63849A"/>
+                    </svg>
+                  </span>
+                </button>
+                <button class="wildlife-btn wildlife-butterflies" id="wildlifeButterflies" type="button" data-i18n-aria="wildlifeButterflies" aria-label="Butterflies — tap to watch them flutter" hidden>
+                  <span aria-hidden="true">
+                    <svg class="animal-svg" viewBox="0 0 56 48" width="40" height="36">
+                      <g class="bf-wings">
+                        <ellipse cx="17" cy="18" rx="13" ry="10" fill="#FBE39E" stroke="#CE9B52" stroke-width="1.2" transform="rotate(-22 17 18)"/>
+                        <ellipse cx="39" cy="18" rx="13" ry="10" fill="#FBE39E" stroke="#CE9B52" stroke-width="1.2" transform="rotate(22 39 18)"/>
+                        <ellipse cx="20" cy="31" rx="8" ry="6.5" fill="#F6C8B8" stroke="#CF8E7C" stroke-width="1.2"/>
+                        <ellipse cx="36" cy="31" rx="8" ry="6.5" fill="#F6C8B8" stroke="#CF8E7C" stroke-width="1.2"/>
+                        <circle cx="14" cy="16" r="2.8" fill="#FFF7DE" opacity="0.8"/>
+                        <circle cx="42" cy="16" r="2.8" fill="#FFF7DE" opacity="0.8"/>
+                      </g>
+                      <path d="M28 13 V34" stroke="#5E4937" stroke-width="2.6" stroke-linecap="round"/>
+                      <path d="M27 13 Q23 6 20 5 M29 13 Q33 6 36 5" fill="none" stroke="#5E4937" stroke-width="1.3" stroke-linecap="round"/>
+                    </svg>
+                  </span>
+                </button>
+                <button class="wildlife-btn wildlife-fox" id="wildlifeFox" type="button" data-i18n-aria="wildlifeFox" aria-label="Fox — tap to say hello" hidden>
+                  <span aria-hidden="true">
+                    <svg class="animal-svg" viewBox="0 0 72 64" width="52" height="46">
+                      <ellipse cx="36" cy="54" rx="22" ry="5.5" fill="#354B3A" opacity="0.22"/>
+                      <path class="fox-tail" d="M46 42 Q64 34 66 20 Q58 20 48 34 Z" fill="#C97343" stroke="#9A512B" stroke-width="1.4"/>
+                      <path d="M62 24 Q66 20 66 20 Q62 19 57 25 Z" fill="#FFF6E8"/>
+                      <ellipse cx="37" cy="43" rx="15" ry="11" fill="#CF7949" stroke="#9A512B" stroke-width="1.5"/>
+                      <ellipse cx="30" cy="47" rx="8" ry="6" fill="#FAF0DF"/>
+                      <polygon points="18,16 25,28 14,31" fill="#CF7949" stroke="#9A512B" stroke-width="1.4" stroke-linejoin="round"/>
+                      <polygon points="19,19 23,26 16,28" fill="#4B3427"/>
+                      <polygon points="34,16 38,29 27,27" fill="#CF7949" stroke="#9A512B" stroke-width="1.4" stroke-linejoin="round"/>
+                      <polygon points="33,19 35,26 29,25" fill="#4B3427"/>
+                      <ellipse cx="26" cy="31" rx="11" ry="9" fill="#D98350" stroke="#9A512B" stroke-width="1.5"/>
+                      <path d="M15 32 Q20 39 26 39 Q33 39 37 32 Q29 34 26 32 Q22 34 15 32 Z" fill="#FFF5E4"/>
+                      <circle cx="22" cy="29.5" r="1.8" fill="#2E231D"/>
+                      <circle cx="30" cy="29.5" r="1.8" fill="#2E231D"/>
+                      <circle cx="22.6" cy="28.9" r="0.55" fill="#FFFFFF"/>
+                      <circle cx="30.6" cy="28.9" r="0.55" fill="#FFFFFF"/>
+                      <ellipse cx="26" cy="34.5" rx="2.4" ry="1.8" fill="#3B2C24"/>
+                    </svg>
+                  </span>
+                </button>
+              </div>
+              <div class="fireflies" id="fireflies" aria-hidden="true" hidden></div>
+              <div class="tree-field" id="treeField" role="group" aria-label="Your farm landscape"></div>
+              <div class="decor-field" id="decorField"></div>
+              <div class="spot-field" id="spotField" hidden></div>
+              <div class="spot-field decor-spot-field" id="decorSpotField" hidden></div>
+              <div class="flowers" id="flowers" aria-hidden="true" hidden></div>
             </div><!-- /.farm-world -->
+
             <div class="tree-popover" id="treePopover" role="status" aria-live="polite" hidden>
               <p id="treePopoverText"></p>
               <div class="tree-popover-actions" id="treePopoverActions" hidden>
@@ -211,26 +359,40 @@
               <button class="camera-btn" id="cameraReset" type="button" data-i18n-aria="cameraReset" aria-label="Reset farm view">⟲</button>
             </div>
 
-            <!-- HUD top bar: identity + tree count + streak + settings -->
+            <!-- HUD top bar: quiet scrim over sky, clean unboxed identity + tabular count -->
             <div class="farm-overlay hud-top">
-              <div>
+              <div class="hud-title-block">
                 <p class="eyebrow" id="stageLabel">Seedling</p>
                 <h2 id="farmTitle" data-i18n="yourFarm">Your farm</h2>
                 <p id="farmSub">Every 3 clean hours earns one tree.</p>
               </div>
               <div class="hud-top-side">
                 <div class="tree-total"><strong id="treeCount">0</strong><span data-i18n="treesLabel">trees</span></div>
-                <div class="hud-pill" id="hudStreak" role="status"></div>
-                <button class="hud-icon-btn" id="hudSettingsBtn" type="button" data-i18n-aria="hudSettings" aria-label="Settings">⚙️</button>
+                <div class="hud-streak-line" id="hudStreak" role="status"></div>
+                <button class="hud-icon-btn" id="hudSettingsBtn" type="button" data-i18n-aria="hudSettings" aria-label="Settings">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3"/>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/>
+                  </svg>
+                </button>
               </div>
             </div>
 
-            <!-- HUD bottom bar: Plant / Edit / Inventory (48px targets,
-                 wired to the existing actions in app.js) -->
+            <!-- HUD bottom bar: Plant / Edit / Inventory -->
             <div class="hud-bottom" role="group" data-i18n-aria="hudActions" aria-label="Farm actions">
-              <button class="hud-btn hud-btn-primary" id="hudPlantBtn" type="button" disabled>🌱 <span data-i18n="hudPlant">Plant</span></button>
-              <button class="hud-btn" id="hudEditBtn" type="button" aria-pressed="false">✏️ <span data-i18n="hudEdit">Edit</span></button>
-              <button class="hud-btn" id="hudInventoryBtn" type="button">🧺 <span data-i18n="hudInventory">Inventory</span> <span class="hud-badge" id="hudInventoryBadge" hidden></span></button>
+              <button class="hud-btn hud-btn-primary" id="hudPlantBtn" type="button" disabled>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22V12"/><path d="M12 12C12 7 7 5 3 6c0 5 3 9 9 6Z"/><path d="M12 12c0-5 5-7 9-6 0 5-3 9-9 6Z"/></svg>
+                <span data-i18n="hudPlant">Plant</span>
+              </button>
+              <button class="hud-btn" id="hudEditBtn" type="button" aria-pressed="false">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                <span data-i18n="hudEdit">Edit</span>
+              </button>
+              <button class="hud-btn" id="hudInventoryBtn" type="button">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11h14l-1.5 9h-11Z"/><path d="M8 11l4-6 4 6"/></svg>
+                <span data-i18n="hudInventory">Inventory</span>
+                <span class="hud-badge" id="hudInventoryBadge" hidden></span>
+              </button>
             </div>
           </div>
 

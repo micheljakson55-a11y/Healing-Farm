@@ -620,3 +620,198 @@ body.anim-paused .farm-scene *,body.anim-paused .leaf{animation-play-state:pause
 
 /* Pulse cap: 168 glowing spots must not all animate box-shadow. */
 .spot-field.spots-many .plant-spot{animation:none}
+
+/* =====================================================================
+   STAGE 1 — Illustrated Storybook Valley World & Refined Spatial Layout
+   Expands desktop canvas cleanly while keeping mobile-first ergonomics.
+   ===================================================================== */
+.shell{max-width:740px;padding:14px 16px 104px}
+@media (min-width:900px){
+  .shell{max-width:1120px;padding:20px 28px 110px}
+}
+.farm-card{border-radius:26px;border:1px solid rgba(53,75,58,.12);box-shadow:0 18px 48px rgba(42,64,46,.14);background:var(--card)}
+.farm-scene{min-height:440px;height:min(540px,128vw);position:relative;overflow:hidden;border-radius:25px 25px 0 0;background:#DCECDF}
+@media (min-width:640px){
+  .farm-scene{height:min(580px,68vh);min-height:480px}
+}
+@media (min-width:960px){
+  .farm-scene{height:min(640px,70vh);min-height:540px}
+}
+/* Painted valley backdrop + CSS fallback gradient */
+.valley-backdrop{position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:linear-gradient(180deg,#CFE4EC 0%,#EAF1DF 36%,#A7C68E 60%,#7D9F62 100%)}
+.valley-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;
+  user-select:none;-webkit-user-drag:none;transition:filter 1.2s ease}
+.valley-tint{position:absolute;inset:0;pointer-events:none;transition:background 1.2s ease,opacity 1.2s ease;opacity:0}
+.sunbeams{position:absolute;inset:0;pointer-events:none;opacity:.22;
+  background:conic-gradient(from 205deg at 78% 10%,rgba(255,246,204,.85) 0deg,transparent 14deg,rgba(255,246,204,.45) 26deg,transparent 40deg,rgba(255,246,204,.6) 54deg,transparent 68deg);
+  transition:opacity 1s ease}
+/* Time-of-day atmospheric color grading (keeps landmarks 100% aligned) */
+.sky-dawn .valley-bg{filter:sepia(.16) saturate(1.12) brightness(1.01)}
+.sky-dawn .valley-tint{opacity:1;background:linear-gradient(180deg,rgba(247,191,148,.30) 0%,rgba(255,224,186,.16) 44%,rgba(120,98,118,.08) 100%)}
+.sky-day .valley-tint{opacity:0}
+.sky-dusk .valley-bg{filter:sepia(.26) saturate(1.15) brightness(.9)}
+.sky-dusk .valley-tint{opacity:1;background:linear-gradient(180deg,rgba(229,141,102,.34) 0%,rgba(235,176,125,.2) 45%,rgba(53,58,86,.26) 100%)}
+.sky-dusk .sunbeams{opacity:.14}
+.sky-night .valley-bg{filter:brightness(.44) saturate(.76) contrast(1.06)}
+.sky-night .valley-tint{opacity:1;background:linear-gradient(180deg,rgba(22,36,54,.62) 0%,rgba(30,50,58,.38) 52%,rgba(24,42,38,.44) 100%)}
+.sky-night .sunbeams{opacity:0}
+/* Seasonal washes */
+.season-autumn .valley-bg{filter:sepia(.22) saturate(1.08) hue-rotate(-10deg)}
+.sky-night.season-autumn .valley-bg{filter:brightness(.44) sepia(.18) saturate(.8)}
+.season-winter .valley-bg{filter:saturate(.66) brightness(1.04) hue-rotate(12deg)}
+.sky-night.season-winter .valley-bg{filter:brightness(.45) saturate(.55) hue-rotate(14deg)}
+.season-spring .valley-bg{filter:saturate(1.06) brightness(1.02)}
+/* Sun / moon sits subtly in the painted upper sky */
+.sun-moon{top:10%;right:14%;inset-inline-end:auto;width:46px;height:46px;opacity:.55;z-index:1;
+  background:radial-gradient(circle,#FFF6D4 30%,#F6D587 72%,transparent 100%);
+  box-shadow:0 0 38px 14px rgba(255,232,162,.4)}
+.sky-night .sun-moon{opacity:.95;background:radial-gradient(circle,#FFFBEF 48%,#E9E0C8 85%,transparent 100%);
+  box-shadow:0 0 28px 8px rgba(245,239,214,.32)}
+.sky-dawn .sun-moon,.sky-dusk .sun-moon{opacity:.72;top:15%}
+.stars{z-index:1;height:48%}
+/* Animated sky birds (clean SVG silhouettes) */
+.birds{position:absolute;top:18%;left:18%;inset-inline-start:auto;display:flex;gap:18px;align-items:center;
+  color:rgba(53,75,58,.58);z-index:2;animation:birdGlide 22s ease-in-out infinite alternate}
+.sky-bird{width:24px;height:12px;animation:wingFlap 1.2s ease-in-out infinite alternate}
+.sky-bird.b2{width:18px;transform:translateY(-8px);animation-delay:.3s}
+.sky-bird.b3{width:20px;transform:translateY(5px);animation-delay:.6s}
+@keyframes birdGlide{from{transform:translateX(-28px) translateY(0)}to{transform:translateX(120px) translateY(-16px)}}
+@keyframes wingFlap{from{transform:scaleY(1)}to{transform:scaleY(.62)}}
+/* Matched SVG landmark animations (smoke, waterfall, stream glints, cottage glow) */
+.meadow-svg{z-index:2;pointer-events:none}
+.sky-night .meadow-svg{filter:none}
+.sky-dawn .meadow-svg,.sky-dusk .meadow-svg{filter:none}
+.cottage-glow{opacity:.22;transition:opacity 1.2s ease}
+.sky-dawn .cottage-glow{opacity:.52}
+.sky-dusk .cottage-glow{opacity:.78}
+.sky-night .cottage-glow{opacity:1;animation:hearthGlow 4.6s ease-in-out infinite alternate}
+@keyframes hearthGlow{from{opacity:.88}to{opacity:1}}
+.chimney-smoke .smoke-puff{transform-box:fill-box;transform-origin:center;animation:smokeRise 6.5s ease-in-out infinite}
+.chimney-smoke .s2{animation-delay:-2.1s}
+.chimney-smoke .s3{animation-delay:-4.3s}
+@keyframes smokeRise{
+  0%{opacity:0;transform:translate(0,18px) scale(.65)}
+  28%{opacity:.65}
+  100%{opacity:0;transform:translate(26px,-54px) scale(1.45)}
+}
+.wf-streak{transform-box:fill-box;transform-origin:top;animation:wfFall 2.1s linear infinite}
+.wf-streak.wf2{animation-duration:1.7s;animation-delay:-.7s}
+.wf-streak.wf3{animation-duration:2.4s;animation-delay:-1.3s}
+@keyframes wfFall{0%{transform:translateY(-8px) scaleY(.92);opacity:.2}45%{opacity:.85}100%{transform:translateY(14px) scaleY(1.06);opacity:.1}}
+.wf-mist{transform-box:fill-box;transform-origin:center;animation:mistBreath 4.8s ease-in-out infinite alternate}
+.wf-mist2{animation-delay:-2.2s}
+@keyframes mistBreath{from{opacity:.5;transform:scale(.95)}to{opacity:.9;transform:scale(1.1)}}
+.stream-glint{animation:glintSlide 3.8s ease-in-out infinite alternate}
+.stream-glint.g2{animation-delay:-1.4s}
+.stream-glint.g3{animation-delay:-2.7s}
+@keyframes glintSlide{from{opacity:.25;transform:translateX(-6px)}to{opacity:.78;transform:translateX(8px)}}
+/* Keep trees, spots & decorations grounded cleanly on the open grassy meadow */
+.tree-field,.spot-field,.decor-field{inset:auto 0 82px 0;height:41%}
+.stones,.grass{bottom:82px;height:36%;z-index:4}
+.pond-tap{left:68%;bottom:18%;width:24%;height:14%;z-index:10}
+/* Planting spots: soft sunlit garden plots instead of harsh stickers */
+.plant-spot{width:46px;height:34px;border-radius:50%;
+  background:radial-gradient(ellipse at 50% 42%,rgba(255,248,225,.88),rgba(208,175,126,.78) 80%);
+  border:1.8px dashed rgba(53,75,58,.58);color:#2F4634;font-size:16px;font-weight:700;
+  box-shadow:0 3px 8px rgba(42,64,46,.18),inset 0 -2px 4px rgba(130,95,58,.24);
+  transition:transform .16s ease,background .16s ease,border-color .16s ease}
+.plant-spot:hover,.plant-spot:focus-visible{transform:translate(-50%,50%) scale(1.12);
+  background:radial-gradient(ellipse at 50% 42%,#FFF9E8,#E6C58D 82%);border-style:solid;border-color:#9C6344}
+.spot-field.is-placing .plant-spot{border-color:#B77C65;box-shadow:0 0 0 4px rgba(244,214,158,.45),0 3px 8px rgba(42,64,46,.2)}
+/* Empty farm gentle invitation on the open meadow */
+.empty-farm{bottom:26%;background:rgba(255,252,244,.86);backdrop-filter:blur(8px);
+  border:1px solid rgba(53,75,58,.14);color:var(--forest);padding:10px 20px;border-radius:999px;
+  font-size:.92rem;font-weight:600;box-shadow:0 8px 24px rgba(42,64,46,.14);white-space:normal;max-width:86%}
+/* Illustrated wildlife positioning + subtle ambient motion */
+.wildlife-btn{width:54px;height:54px;filter:drop-shadow(0 4px 5px rgba(38,58,42,.22));transition:transform .18s ease}
+.wildlife-btn:hover:not(:disabled){transform:scale(1.08)}
+.wildlife-rabbit{left:14%;bottom:24%}
+.wildlife-birds{left:52%;top:28%}
+.wildlife-butterflies{left:40%;bottom:41%}
+.wildlife-fox{left:80%;bottom:22%}
+.rabbit-ear{transform-box:fill-box;transform-origin:50% 100%;animation:earTwitch 4.2s ease-in-out infinite}
+@keyframes earTwitch{0%,86%,100%{transform:rotate(-14deg)}91%{transform:rotate(-22deg)}95%{transform:rotate(-10deg)}}
+.fox-tail{transform-box:fill-box;transform-origin:10% 80%;animation:tailWag 3.2s ease-in-out infinite alternate}
+@keyframes tailWag{from{transform:rotate(-4deg)}to{transform:rotate(6deg)}}
+.bird-wing{transform-box:fill-box;transform-origin:30% 80%;animation:birdWing 2.6s ease-in-out infinite alternate}
+@keyframes birdWing{from{transform:rotate(0deg)}to{transform:rotate(-10deg)}}
+.bf-wings{transform-box:fill-box;transform-origin:center;animation:bfFlap .42s ease-in-out infinite alternate}
+@keyframes bfFlap{from{transform:scaleX(1)}to{transform:scaleX(.56)}}
+.butterflies .bf-ambient{position:absolute;width:30px;height:24px;opacity:.92;animation:flutter 10s ease-in-out infinite}
+.butterflies .bf-1{left:24%;bottom:44%}
+.butterflies .bf-2{left:64%;bottom:48%;width:24px;height:20px;animation-delay:3.2s}
+/* Illustrated decorations + night lantern glow */
+.farm-decor{filter:drop-shadow(0 3px 4px rgba(38,58,42,.22))}
+.decor-svg{display:block;overflow:visible}
+.lantern-halo{opacity:.22;transition:opacity 1.2s ease}
+.sky-dawn .lantern-halo{opacity:.55}
+.sky-dusk .lantern-halo{opacity:.82}
+.sky-night .lantern-halo{opacity:1;animation:hearthGlow 3.2s ease-in-out infinite alternate}
+/* Clean top HUD with measured sky contrast scrim (no pill clutter) */
+.farm-overlay.hud-top{
+  padding:18px 20px 42px;align-items:flex-start;
+  background:linear-gradient(180deg,rgba(255,253,246,.80) 0%,rgba(255,253,246,.36) 58%,transparent 100%);
+  transition:background 1s ease}
+.sky-night .farm-overlay.hud-top{
+  background:linear-gradient(180deg,rgba(18,30,36,.74) 0%,rgba(18,30,36,.32) 60%,transparent 100%)}
+.hud-title-block .eyebrow{font-size:.76rem;font-weight:700;letter-spacing:.08em;text-transform:none;color:#476449;margin-bottom:2px}
+.sky-night .hud-title-block .eyebrow{color:#D5E5D0}
+.hud-title-block h2{font-size:clamp(1.55rem,3vw,2.15rem);line-height:1.08;margin:0;color:#263A2B;text-wrap:balance}
+.hud-title-block p{color:#3F5241;font-size:.9rem;margin:3px 0 0;max-width:340px}
+.sky-night .hud-title-block h2{color:#FAF7EE}
+.sky-night .hud-title-block p{color:#DCE8D7}
+.hud-top-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.tree-total{background:rgba(255,253,246,.86);backdrop-filter:blur(8px);border:1px solid rgba(53,75,58,.12);
+  border-radius:16px;padding:7px 14px;text-align:center;min-width:68px;box-shadow:0 4px 14px rgba(42,64,46,.1)}
+.tree-total strong{font-variant-numeric:tabular-nums;font-size:1.55rem;line-height:1;color:var(--forest)}
+.tree-total span{font-size:.72rem;letter-spacing:.06em;text-transform:none;color:var(--muted)}
+.sky-night .tree-total{background:rgba(28,44,38,.8);border-color:rgba(245,242,233,.16)}
+.sky-night .tree-total strong{color:#F6F3E8}
+.sky-night .tree-total span{color:#CAD9C5}
+.hud-streak-line{font-size:.82rem;font-weight:700;color:#2F4634;font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 0 rgba(255,255,255,.65);white-space:nowrap}
+.sky-night .hud-streak-line{color:#E4EDE0;text-shadow:0 1px 3px rgba(0,0,0,.45)}
+.hud-icon-btn{width:44px;height:44px;color:var(--forest);background:rgba(255,253,246,.9);backdrop-filter:blur(8px);
+  border:1px solid rgba(53,75,58,.14);transition:transform .16s ease,background .16s ease}
+.hud-icon-btn:hover{background:#FFFFFF;transform:scale(1.04)}
+.sky-night .hud-icon-btn{background:rgba(28,44,38,.82);color:#F5F2E9;border-color:rgba(245,242,233,.2)}
+/* Bottom floating farm action bar (clean frosted linen, single-line controls) */
+.hud-bottom{inset-inline:14px;bottom:14px;max-width:520px;margin-inline:auto;padding:7px;gap:7px;
+  border-radius:18px;background:rgba(252,248,238,.86);backdrop-filter:blur(12px);
+  border:1px solid rgba(53,75,58,.14);box-shadow:0 12px 30px rgba(34,54,38,.2)}
+.hud-btn{min-height:46px;border-radius:13px;font-size:.92rem;font-weight:700;white-space:nowrap;
+  border:1px solid rgba(53,75,58,.1);background:rgba(255,253,246,.9);color:var(--forest);
+  padding:8px 14px;transition:transform .15s ease,background .16s ease}
+.hud-btn:hover:not(:disabled){background:#FFFFFF;transform:translateY(-1px)}
+.hud-btn-primary{background:#2F4834;color:#FAF6EB;border-color:#2F4834}
+.hud-btn-primary:hover:not(:disabled){background:#243928}
+.hud-btn-primary:disabled{background:rgba(184,201,155,.78);border-color:transparent;color:#354B3A;opacity:.85}
+/* Responsive balanced 2-column dashboard below the farm on desktop */
+.dashboard{padding:22px 20px 24px}
+.dashboard .stat-row dd,.dashboard #countdownText{font-variant-numeric:tabular-nums}
+@media (min-width:900px){
+  .dashboard{display:grid;grid-template-columns:1.15fr 1fr;gap:14px 28px;align-items:start;padding:24px 28px 28px}
+  .dashboard .next-tree{grid-column:1;grid-row:1}
+  .dashboard .inventory{grid-column:2;grid-row:1 / span 3;margin-top:0;padding-top:0;border-top:0;
+    padding-inline-start:26px;border-inline-start:1px solid var(--line)}
+  .dashboard #plantBtn{grid-column:1;grid-row:2}
+  .dashboard #treeInfo{grid-column:1}
+  .dashboard .placement-row{grid-column:1;grid-row:3;margin-top:0}
+  .dashboard .edit-bar{grid-column:1 / -1}
+  .dashboard .stat-row{grid-column:1 / -1;padding-top:18px;border-top:1px solid var(--line);margin-top:4px}
+  .dashboard .checkin{grid-column:1 / -1}
+  .dashboard .support-quick{grid-column:1 / -1;justify-content:flex-start}
+}
+/* Desktop camera controls stay neatly above the farm edge */
+.camera-controls{inset-inline-end:14px;bottom:84px;gap:7px}
+.camera-btn{width:44px;height:44px;background:rgba(255,253,246,.9);backdrop-filter:blur(8px);
+  border:1px solid rgba(53,75,58,.14);transition:transform .15s ease,background .15s ease}
+.camera-btn:hover:not(:disabled){background:#FFFFFF;transform:scale(1.05)}
+/* Reduced motion covers all new ambient valley effects */
+@media (prefers-reduced-motion:reduce){
+  .chimney-smoke .smoke-puff,.wf-streak,.wf-mist,.stream-glint,.cottage-glow,
+  .sky-bird,.birds,.rabbit-ear,.fox-tail,.bird-wing,.bf-wings,.lantern-halo,
+  .butterflies .bf-ambient{animation:none!important}
+}
+

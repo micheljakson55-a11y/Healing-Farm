@@ -1,6 +1,6 @@
 "use strict";
 /* Healing Farm service worker — caches the app shell for offline use. */
-const CACHE = "healing-farm-v15";
+const CACHE = "healing-farm-v16";
 const FONT_CACHE = "healing-farm-fonts-v1";
 const SHELL = [
   "./",
@@ -10,6 +10,7 @@ const SHELL = [
   "./community.js",
   "./i18n.js",
   "./manifest.webmanifest",
+  "./assets/farm_valley_day.jpg",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
 ];
