@@ -27,7 +27,16 @@
    guest (anonymous sign-in, random editable name). An email account
    is optional, only to keep identity + farm across devices; account
    users get farm cloud sync below (farm_snapshots, idempotent merge).
-   FUTURE HOOKS (not implemented): cloud sync, Healing Farm Plus
+   THREE SEPARATE SYSTEMS (schema v2):
+   1) Progression Engine — earned trees derive ONLY from stored
+      timestamps (streakStart/nextTreeAt, 1 per 3 clean hours).
+      Setbacks reset the streak timer only; earned trees are permanent.
+   2) Inventory — unplaced earned trees (state.inventory, each with a
+      deterministic id) + unlocked decorations not yet placed.
+   3) Placement Map — plot/decoration slots -> tree/decoration id.
+      Moving updates position only; it can never duplicate a tree,
+      mint a reward, or change earned status (asserted in code).
+   FUTURE HOOKS (not implemented): Healing Farm Plus
    subscriptions, optional rewarded ads. Essential support stays free.
    ===================================================================== */
 
@@ -117,17 +126,31 @@ const DISTRACTIONS = [
   { id: "shower", key: "distShower" },
 ];
 const CONGRATS = ["congrats1","congrats2","congrats3","congrats4"];
-const DECOR_UNLOCK = { flowers: 5, bench: 10, pond: 25 };
+const DECOR_UNLOCK = { stones: 3, flowers: 5, bench: 10, lanterns: 15, pond: 25 };
+const DECOR_KINDS = ["flowers", "bench", "lanterns", "stones"]; // placeable; pond stays a landscape toggle
+const DECOR_ICON = { flowers: "🌸", bench: "🪑", lanterns: "🏮", stones: "🪨" };
+/* Decoration slots sit around the meadow edges, distinct from tree
+   plots, so decorations never block planting. x/y in % of scene. */
+const DECOR_SLOTS = [
+  { id: 0, x: 6, y: 30 }, { id: 1, x: 94, y: 30 }, { id: 2, x: 6, y: 14 },
+  { id: 3, x: 94, y: 14 }, { id: 4, x: 50, y: 4 }, { id: 5, x: 22, y: 4 },
+  { id: 6, x: 78, y: 4 }, { id: 7, x: 50, y: 34 },
+];
+const DECOR_DEFAULT_SLOT = { flowers: 0, bench: 2, lanterns: 1, stones: 3 };
+const SCHEMA_VERSION = 2;
 const VARIETY_UNLOCK = { oak: 0, pine: 5, blossom: 25 };
 
 function defaultState() {
   return {
+    version: SCHEMA_VERSION,
     onboarded: false,
     streakStart: null,
     nextTreeAt: null,
     bestStreakMs: 0,
-    unplanted: 0,
-    trees: [],                 // {plot, species, plantedAt}
+    unplanted: 0,              // mirror of inventory.length (back-compat)
+    inventory: [],             // [{id, earnedAt}] unplaced earned trees
+    trees: [],                 // [{id, earnedAt, plot, spot, x, y, species, plantedAt}]
+    decorations: { placed: [] }, // [{id, kind, slot, x, y}] placement map for decor
     setbacks: 0,
     muted: false,
     reminders: false,
@@ -141,7 +164,7 @@ function defaultState() {
     focus: null,               // recovery | growth | both
     focusAsked: false,
     treeVariety: "oak",
-    decor: { flowers: true, bench: true, pond: true },
+    decor: { flowers: true, bench: true, pond: true, lanterns: true, stones: true },
     personalGoal: "",
     intentions: {},            // date -> text
     plusInterest: false,
@@ -164,53 +187,133 @@ let audioCtx = null;
 let calendarCursor = new Date(); calendarCursor.setDate(1);
 let distract = { remain: 300, timer: null };
 
+/* ---------- deterministic tree identity ----------
+   Every earned tree has a stable id derived from WHEN it was earned
+   (the scheduled timestamp) plus an index tie-breaker. The same tree
+   therefore has the same id on every device and after every reload,
+   which is what makes dedupe (load, merge, move) safe: identity is
+   never re-minted by planting, moving, or syncing. */
+function treeIdFor(earnedAt, index) {
+  return "tree-" + Math.round(earnedAt) + (index ? "-" + index : "");
+}
+function uniqueTreeId(earnedAt, taken) {
+  let i = 0, id = treeIdFor(earnedAt, 0);
+  while (taken.has(id)) { i += 1; id = treeIdFor(earnedAt, i); }
+  taken.add(id);
+  return id;
+}
+function syncInventoryCount(s) { s.unplanted = (s.inventory || []).length; return s; }
+
+/* ---------- safe migration (any old schema -> v2) ----------
+   Pure function: takes the parsed stored object, returns a complete
+   v2 state. Guarantees for returning users:
+   - every planted tree is kept, with position/species/plantedAt;
+   - streak timestamps, best streak, setbacks, journal, check-ins,
+     history and settings are preserved untouched;
+   - a count-only inventory (old `unplanted`/`unplantedGolden`)
+     becomes inventory items with deterministic ids derived from the
+     earning schedule (nextTreeAt backwards), so re-running migration
+     on the same old data yields the same ids;
+   - duplicate ids and duplicate plot occupancy are deduped (first
+     wins; a duplicate-spot tree keeps its x/y, only spot is cleared);
+   - decorations default-place flowers/bench exactly as the old
+     ambient layers showed them, when unlocked and toggled on. */
+function migrateState(old) {
+  const s = Object.assign(defaultState(), old || {});
+  s.version = SCHEMA_VERSION;
+  const taken = new Set();
+  const usedSpots = new Set();
+  s.trees = (Array.isArray(old && old.trees) ? old.trees : []).map((tr, i) => {
+    const plot = typeof tr.plot === "number" ? tr.plot : i;
+    const plantedAt = tr.plantedAt || Date.now();
+    const earnedAt = typeof tr.earnedAt === "number" ? tr.earnedAt : plantedAt;
+    let id = typeof tr.id === "string" && tr.id ? tr.id : null;
+    if (!id || taken.has(id)) id = uniqueTreeId(earnedAt, taken); else taken.add(id);
+    const legacy = legacyTreePos(plot);
+    let spot = typeof tr.spot === "number" ? tr.spot : null;
+    if (spot !== null && usedSpots.has(spot)) spot = null; // placement dedupe
+    if (spot !== null) usedSpots.add(spot);
+    return { id, earnedAt, plot, spot,
+      x: typeof tr.x === "number" ? tr.x : legacy.x,
+      y: typeof tr.y === "number" ? tr.y : legacy.y,
+      species: tr.species || "oak", plantedAt };
+  }).filter((tr, i, arr) => arr.findIndex((x) => x.id === tr.id) === i);
+  // Inventory: prefer stored items; otherwise expand the old count.
+  if (Array.isArray(old && old.inventory)) {
+    s.inventory = old.inventory
+      .filter((it) => it && typeof it === "object")
+      .map((it, i) => {
+        const earnedAt = typeof it.earnedAt === "number" ? it.earnedAt : (s.nextTreeAt || Date.now());
+        let id = typeof it.id === "string" && it.id ? it.id : null;
+        if (!id || taken.has(id)) id = uniqueTreeId(earnedAt, taken); else taken.add(id);
+        return { id, earnedAt };
+      });
+  } else {
+    const count = Math.max(0, ((old && old.unplanted) || 0) + ((old && old.unplantedGolden) || 0));
+    s.inventory = [];
+    for (let i = 0; i < count; i++) {
+      // Earned on schedule: the oldest waiting tree was due
+      // (count - i) intervals before the next scheduled tree.
+      const earnedAt = s.nextTreeAt ? s.nextTreeAt - (count - i) * TREE_MS : (i + 1) * TREE_MS;
+      s.inventory.push({ id: uniqueTreeId(earnedAt, taken), earnedAt });
+    }
+  }
+  syncInventoryCount(s);
+  s.communityInterest = !!(old && old.communityInterest);
+  if (!s.history || typeof s.history !== "object") s.history = {};
+  if (!s.growth || typeof s.growth !== "object") s.growth = {};
+  if (!Array.isArray(s.journal)) s.journal = [];
+  if (!SUPPORTED.includes(s.lang)) s.lang = null;
+  if (!["recovery","growth","both"].includes(s.focus)) s.focus = null;
+  if (!VARIETY_UNLOCK.hasOwnProperty(s.treeVariety)) s.treeVariety = "oak";
+  s.decor = Object.assign({ flowers: true, bench: true, pond: true, lanterns: true, stones: true }, s.decor || {});
+  if (!s.intentions || typeof s.intentions !== "object") s.intentions = {};
+  if (!Array.isArray(s.journalMilestones)) s.journalMilestones = [];
+  if (!s.checkins || typeof s.checkins !== "object") s.checkins = {};
+  s.sosReminder = typeof s.sosReminder === "string" ? s.sosReminder : "";
+  s.personalGoal = s.personalGoal || "";
+  // Decorations placement map (dedupe by id and by slot).
+  const placedRaw = (old && old.decorations && Array.isArray(old.decorations.placed))
+    ? old.decorations.placed : null;
+  const usedDecorSlots = new Set(), seenDecor = new Set();
+  s.decorations = { placed: [] };
+  const addDecor = (kind, slot) => {
+    if (!DECOR_KINDS.includes(kind) || seenDecor.has(kind)) return;
+    const sl = DECOR_SLOTS.find((x) => x.id === slot) || DECOR_SLOTS[DECOR_DEFAULT_SLOT[kind]];
+    if (usedDecorSlots.has(sl.id)) return;
+    seenDecor.add(kind); usedDecorSlots.add(sl.id);
+    s.decorations.placed.push({ id: "decor-" + kind, kind, slot: sl.id, x: sl.x, y: sl.y });
+  };
+  if (placedRaw) placedRaw.forEach((d) => d && addDecor(d.kind, d.slot));
+  else {
+    // First v2 migration: keep the meadow looking as it did.
+    const n = s.trees.length + s.inventory.length;
+    ["flowers", "bench"].forEach((kind) => {
+      if (n >= DECOR_UNLOCK[kind] && s.decor[kind]) addDecor(kind, DECOR_DEFAULT_SLOT[kind]);
+    });
+  }
+  // Backfill history from existing planted trees so the calendar is honest.
+  s.trees.forEach((tr) => {
+    const k = dateKey(new Date(tr.plantedAt));
+    if (!s.history[k]) s.history[k] = { planted: 0, checkin: true, activities: 0 };
+    if (!s.history[k]._backfilled) { s.history[k].planted += 1; }
+  });
+  Object.values(s.history).forEach((h) => { h._backfilled = true; });
+  return s;
+}
 function loadState() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return defaultState();
-    const old = JSON.parse(raw);
-    const s = Object.assign(defaultState(), old);
-    // Migrate older versions: fold waiting/golden trees into `unplanted`,
-    // keep every planted tree, streak, and settings. Balance = trees x $0.05.
-    s.unplanted = (old.unplanted || 0) + (old.unplantedGolden || 0);
-    s.trees = (old.trees || []).map((t, i) => {
-      const plot = typeof t.plot === "number" ? t.plot : i;
-      // Existing auto-placed trees keep exactly where they were: their
-      // seeded position becomes their stored x/y on first migration.
-      const legacy = legacyTreePos(plot);
-      return {
-        plot,
-        spot: typeof t.spot === "number" ? t.spot : null,
-        x: typeof t.x === "number" ? t.x : legacy.x,
-        y: typeof t.y === "number" ? t.y : legacy.y,
-        species: t.species || "oak",
-        plantedAt: t.plantedAt || Date.now(),
-      };
-    });
-    s.communityInterest = !!old.communityInterest;
-    if (!s.history || typeof s.history !== "object") s.history = {};
-    if (!s.growth || typeof s.growth !== "object") s.growth = {};
-    if (!Array.isArray(s.journal)) s.journal = [];
-    if (!SUPPORTED.includes(s.lang)) s.lang = null;
-    if (!["recovery","growth","both"].includes(s.focus)) s.focus = null;
-    if (!VARIETY_UNLOCK.hasOwnProperty(s.treeVariety)) s.treeVariety = "oak";
-    s.decor = Object.assign({ flowers: true, bench: true, pond: true }, s.decor || {});
-    if (!s.intentions || typeof s.intentions !== "object") s.intentions = {};
-    if (!Array.isArray(s.journalMilestones)) s.journalMilestones = [];
-    if (!s.checkins || typeof s.checkins !== "object") s.checkins = {};
-    s.sosReminder = typeof s.sosReminder === "string" ? s.sosReminder : "";
-    s.personalGoal = s.personalGoal || "";
-    // Backfill history from existing planted trees so the calendar is honest.
-    s.trees.forEach((t) => {
-      const k = dateKey(new Date(t.plantedAt));
-      if (!s.history[k]) s.history[k] = { planted: 0, checkin: true, activities: 0 };
-      if (!s.history[k]._backfilled) { s.history[k].planted += 1; }
-    });
-    Object.values(s.history).forEach((h) => { h._backfilled = true; });
-    return s;
+    return migrateState(JSON.parse(raw));
   } catch (e) { return defaultState(); }
 }
+window.__hfMigrateState = migrateState; // exposed for logic tests
 function save() {
+  // During an Edit session nothing is persisted until Confirm, so
+  // Cancel can truly revert (and a refresh mid-edit keeps the old farm).
+  if (typeof editSession !== "undefined" && editSession) return;
+  syncInventoryCount(state);
   try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* storage blocked */ }
   scheduleCloudSave();
 }
@@ -234,19 +337,46 @@ function save() {
    If the farm_snapshots table is missing (owner has not run the SQL
    yet) or anything fails, sync turns itself off silently. */
 let cloud = { sb: null, userId: null, ready: false, disabled: false, timer: null, saving: false };
-function treeKey(tr) { return String(tr.plantedAt || ("plot" + tr.plot)); }
+function treeKey(tr) { return tr.id || String(tr.plantedAt || ("plot" + tr.plot)); }
 function mergeFarmState(local, remote) {
-  const a = Object.assign(defaultState(), local || {});
-  const b = Object.assign(defaultState(), remote || {});
+  // Both sides pass through migration first, so old snapshots gain
+  // deterministic ids and dedupe cleanly against new ones.
+  const a = migrateState(local || {});
+  const b = migrateState(remote || {});
   const out = Object.assign({}, a);
   const byKey = new Map();
   (b.trees || []).forEach((tr) => byKey.set(treeKey(tr), tr));
   (a.trees || []).forEach((tr) => byKey.set(treeKey(tr), tr)); // local position wins
   out.trees = [...byKey.values()].sort((x, y) => (x.plantedAt || 0) - (y.plantedAt || 0));
-  const earned = Math.max((a.trees || []).length + (a.unplanted || 0),
-                          (b.trees || []).length + (b.unplanted || 0),
+  const earned = Math.max((a.trees || []).length + (a.inventory || []).length,
+                          (b.trees || []).length + (b.inventory || []).length,
                           out.trees.length);
-  out.unplanted = Math.max(0, earned - out.trees.length);
+  // Inventory unioned by id, excluding anything already planted.
+  const plantedIds = new Set(out.trees.map((tr) => tr.id));
+  const invById = new Map();
+  (b.inventory || []).concat(a.inventory || []).forEach((it) => {
+    if (!plantedIds.has(it.id)) invById.set(it.id, it);
+  });
+  out.inventory = [...invById.values()].sort((x, y) => x.earnedAt - y.earnedAt);
+  // Earned total is the ceiling: trim surplus inventory (never planted
+  // trees) so two devices can never mint; top up deterministically if
+  // a side only knew the count.
+  const wantInventory = Math.max(0, earned - out.trees.length);
+  if (out.inventory.length > wantInventory) out.inventory = out.inventory.slice(0, wantInventory);
+  const takenIds = new Set([...plantedIds, ...out.inventory.map((it) => it.id)]);
+  while (out.inventory.length < wantInventory) {
+    const earnedAt = (out.nextTreeAt || Date.now()) - (wantInventory - out.inventory.length) * TREE_MS;
+    out.inventory.push({ id: uniqueTreeId(earnedAt, takenIds), earnedAt });
+  }
+  syncInventoryCount(out);
+  // Decorations: union by kind, local placement wins, slot dedupe.
+  const decorByKind = new Map();
+  ((b.decorations || {}).placed || []).forEach((d) => decorByKind.set(d.kind, d));
+  ((a.decorations || {}).placed || []).forEach((d) => decorByKind.set(d.kind, d));
+  const usedSlots = new Set();
+  out.decorations = { placed: [...decorByKind.values()].filter((d) => {
+    if (usedSlots.has(d.slot)) return false; usedSlots.add(d.slot); return true;
+  }) };
   out.onboarded = !!(a.onboarded || b.onboarded);
   out.streakStart = a.streakStart && b.streakStart ? Math.min(a.streakStart, b.streakStart)
     : (a.streakStart || b.streakStart || null);
@@ -333,7 +463,7 @@ function dayRecord(key) {
 }
 function streakMs() { return state.streakStart ? Math.max(0, Date.now() - state.streakStart) : 0; }
 function bestMs() { return Math.max(state.bestStreakMs || 0, streakMs()); }
-function earnedTrees() { return state.trees.length + state.unplanted; }
+function earnedTrees() { return state.trees.length + (state.inventory ? state.inventory.length : state.unplanted); }
 function balance() { return earnedTrees() * TREE_VALUE; } // earned, planted or not
 function money(v) {
   try { return new Intl.NumberFormat(lang, { style: "currency", currency: "USD" }).format(v); }
@@ -405,15 +535,25 @@ function leaves() {
   }
 }
 
-/* ---------- core mechanic (timestamp-based) ---------- */
+/* ---------- SYSTEM 1: Progression Engine ----------
+   Earned trees derive only from authoritative stored timestamps:
+   streakStart + nextTreeAt schedule, 1 tree per 3 clean hours.
+   The 1s interval merely *checks*; closing the app for a week earns
+   exactly the same as watching it, because due trees are computed
+   from nextTreeAt, never counted by ticks. Each due tree enters the
+   Inventory with a deterministic id from its scheduled time. */
 function collectEarned() {
   if (!state.streakStart || !state.nextTreeAt) return 0;
+  if (typeof editSession !== "undefined" && editSession) return 0; // collect after Confirm/Cancel
   let earned = 0;
+  const taken = new Set([...state.trees.map((t) => t.id), ...state.inventory.map((i) => i.id)]);
   while (Date.now() >= state.nextTreeAt) {
-    state.unplanted += 1;
+    const earnedAt = state.nextTreeAt;
+    state.inventory.push({ id: uniqueTreeId(earnedAt, taken), earnedAt });
     state.nextTreeAt += TREE_MS;
     earned += 1;
   }
+  syncInventoryCount(state);
   if (earned > 0) {
     save();
     chime([659.25, 783.99]); buzz(40);
@@ -447,22 +587,42 @@ function treeSVG(i, size, species, stageName) {
       + '<ellipse cx="20" cy="58" rx="9" ry="3" fill="#D8B98C" opacity=".8"/>';
     return '<svg width="' + size + '" height="' + Math.round(size * 1.5) + '" viewBox="0 0 40 60" aria-hidden="true">' + body + '</svg>';
   }
+  // Four distinct growth variants (stage reflects real age):
+  // sapling sprout (above) -> young small canopy -> developing with
+  // branches/fruit dots -> mature full canopy.
+  const young = stageName === "young", developing = stageName === "developing";
   if (species === "pine") {
-    body = '<path d="M20 2 L34 30 H27 L38 50 H2 L13 30 H6 Z" fill="#4f7355"/>';
+    body = young
+      ? '<path d="M20 14 L30 34 H25 L33 48 H7 L15 34 H10 Z" fill="#6d9a72"/>'
+      : '<path d="M20 2 L34 30 H27 L38 50 H2 L13 30 H6 Z" fill="#4f7355"/>'
+        + (developing ? '<circle cx="16" cy="34" r="2" fill="#B77C65"/><circle cx="25" cy="42" r="2" fill="#B77C65"/>' : '');
   } else if (species === "blossom") {
-    body = '<circle cx="20" cy="20" r="16" fill="#e8b7c3"/><circle cx="10" cy="28" r="10" fill="#f0c9d4"/><circle cx="30" cy="28" r="10" fill="#e8b7c3"/><circle cx="16" cy="16" r="3" fill="#fff3f6"/><circle cx="26" cy="24" r="3" fill="#fff3f6"/>';
+    body = young
+      ? '<circle cx="20" cy="26" r="11" fill="#f0c9d4"/><circle cx="13" cy="32" r="7" fill="#e8b7c3"/><circle cx="27" cy="32" r="7" fill="#f6dbe2"/>'
+      : '<circle cx="20" cy="20" r="16" fill="#e8b7c3"/><circle cx="10" cy="28" r="10" fill="#f0c9d4"/><circle cx="30" cy="28" r="10" fill="#e8b7c3"/><circle cx="16" cy="16" r="3" fill="#fff3f6"/><circle cx="26" cy="24" r="3" fill="#fff3f6"/>'
+        + (developing ? '<circle cx="12" cy="22" r="2" fill="#fff3f6"/><circle cx="29" cy="15" r="2" fill="#fff3f6"/>' : '');
+  } else if (young) {
+    body = '<circle cx="20" cy="26" r="11" fill="' + canopy + '"/><circle cx="13" cy="32" r="7" fill="' + canopy + '" opacity=".8"/><circle cx="27" cy="32" r="7" fill="' + canopy + '" opacity=".8"/>';
   } else {
-    body = '<circle cx="20" cy="20" r="16" fill="' + canopy + '"/><circle cx="10" cy="28" r="10" fill="' + canopy + '" opacity=".85"/><circle cx="30" cy="28" r="10" fill="' + canopy + '" opacity=".85"/>';
+    body = '<circle cx="20" cy="20" r="16" fill="' + canopy + '"/><circle cx="10" cy="28" r="10" fill="' + canopy + '" opacity=".85"/><circle cx="30" cy="28" r="10" fill="' + canopy + '" opacity=".85"/>'
+      + (developing
+        ? '<path d="M20 44 Q14 36 10 32 M20 44 Q26 36 30 32" stroke="' + trunk + '" stroke-width="2.4" fill="none" stroke-linecap="round"/>'
+          + '<circle cx="15" cy="18" r="2.2" fill="#D8B98C"/><circle cx="26" cy="25" r="2.2" fill="#D8B98C"/>'
+        : '<circle cx="14" cy="15" r="2.4" fill="#E8E9D5" opacity=".7"/><circle cx="27" cy="20" r="2" fill="#E8E9D5" opacity=".6"/>');
   }
+  const trunkW = young ? 3.4 : developing ? 4.4 : 5;
   return '<svg width="' + size + '" height="' + Math.round(size * 1.5) + '" viewBox="0 0 40 60" aria-hidden="true">'
-    + body + '<rect x="17.5" y="38" width="5" height="18" rx="2" fill="' + trunk + '"/></svg>';
+    + body + '<rect x="' + (20 - trunkW / 2) + '" y="38" width="' + trunkW + '" height="18" rx="2" fill="' + trunk + '"/></svg>';
 }
 
-/* ---------- interactive planting ----------
-   Earning and placement are separate: collectEarned() adds to the
-   inventory (balance already counts it); planting consumes one
-   inventory tree and stores where the user chose to put it. Moving a
-   planted tree changes only x/y/spot — count and balance untouched. */
+/* ---------- SYSTEMS 2+3: Inventory & Placement Map ----------
+   Inventory holds unplaced earned trees (deterministic ids) and
+   unlocked decorations not yet placed. The Placement Map is derived
+   from state.trees (plot/spot -> tree id) and
+   state.decorations.placed (slot -> decoration id); it is never a
+   second source of truth. Planting moves one inventory item into
+   the map; moving/returning updates position only. Every mutator
+   asserts earned count and balance are unchanged. */
 const SPOTS = (() => {
   const spots = [];
   const rows = [5, 16, 27, 38, 49];
@@ -473,47 +633,126 @@ const SPOTS = (() => {
   });
   return spots;
 })();
-let placement = { mode: null, treeIndex: null }; // mode: null | "plant" | "move"
-function spotOccupied(spot, exceptIndex) {
-  return state.trees.some((t, i) => i !== exceptIndex &&
-    (t.spot === spot.id || (Math.abs(t.x - spot.x) < 7 && Math.abs(t.y - spot.y) < 8)));
+function placementMap() {
+  const map = {};
+  state.trees.forEach((tr) => { if (tr.spot !== null && tr.spot !== undefined) map[tr.spot] = tr.id; });
+  return map;
 }
-function emptySpots(exceptIndex) { return SPOTS.filter((sp) => !spotOccupied(sp, exceptIndex)); }
+function decorPlacementMap() {
+  const map = {};
+  state.decorations.placed.forEach((d) => { map[d.slot] = d.id; });
+  return map;
+}
+function decorUnlocked(kind) { return earnedTrees() >= DECOR_UNLOCK[kind]; }
+function decorInInventory() {
+  const placed = new Set(state.decorations.placed.map((d) => d.kind));
+  return DECOR_KINDS.filter((k) => decorUnlocked(k) && !placed.has(k));
+}
+/* placement.mode: null | "plant" | "edit" | "decor"
+   Edit session: snapshot taken on entry; nothing persists until
+   Confirm; Cancel restores the snapshot exactly. */
+let placement = { mode: null, treeId: null, decorKind: null, inventoryId: null };
+let editSession = null;
+function spotOccupied(spot, exceptId) {
+  return state.trees.some((tr) => tr.id !== exceptId &&
+    (tr.spot === spot.id || (Math.abs(tr.x - spot.x) < 7 && Math.abs(tr.y - spot.y) < 8)));
+}
+function emptySpots(exceptId) { return SPOTS.filter((sp) => !spotOccupied(sp, exceptId)); }
+function decorSlotOccupied(slot, exceptKind) {
+  return state.decorations.placed.some((d) => d.kind !== exceptKind && d.slot === slot.id);
+}
+function assertNoMint(before, label) {
+  console.assert(earnedTrees() === before.count && balance() === before.balance,
+    label + " must never create a tree or change balance");
+}
+function totals() { return { count: earnedTrees(), balance: balance() }; }
+
 function renderSpots() {
   const field = $("spotField");
-  const showForPlant = state.unplanted > 0;
-  const showForMove = placement.mode === "move" && placement.treeIndex !== null;
+  const showPlant = placement.mode === "plant" ||
+    (placement.mode === null && state.inventory.length > 0);
+  const showEditTree = placement.mode === "edit" && placement.treeId !== null;
   field.innerHTML = "";
-  field.hidden = !(showForPlant || showForMove);
-  if (field.hidden) return;
-  field.classList.toggle("is-placing", placement.mode === "plant" || showForMove);
-  emptySpots(showForMove ? placement.treeIndex : -1).forEach((spot) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "plant-spot";
-    b.style.left = spot.x + "%";
-    b.style.bottom = spot.y + "%";
-    b.style.zIndex = String(Math.round((1 - spot.y / 62) * 100) + 1);
-    b.setAttribute("aria-label", t("plantChooseSpot"));
-    b.innerHTML = "<span aria-hidden=\"true\">＋</span>";
-    b.addEventListener("click", () => {
-      if (showForMove) moveTreeTo(spot); else plantAt(spot);
+  field.hidden = !(showPlant || showEditTree);
+  if (!field.hidden) {
+    field.classList.toggle("is-placing", placement.mode === "plant" || showEditTree);
+    emptySpots(showEditTree ? placement.treeId : null).forEach((spot) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "plant-spot";
+      b.style.left = spot.x + "%";
+      b.style.bottom = spot.y + "%";
+      b.style.zIndex = String(Math.round((1 - spot.y / 62) * 100) + 1);
+      b.setAttribute("aria-label", t(showEditTree ? "moveChooseSpot" : "plantChooseSpot"));
+      b.innerHTML = "<span aria-hidden=\"true\">＋</span>";
+      b.addEventListener("click", () => {
+        if (showEditTree) moveTreeTo(spot); else plantAt(spot);
+      });
+      field.appendChild(b);
     });
-    field.appendChild(b);
+  }
+  // Decoration slots (distinct from tree plots).
+  const dField = $("decorSpotField");
+  if (!dField) return;
+  const showDecor = placement.mode === "decor" ||
+    (placement.mode === "edit" && placement.decorKind !== null);
+  dField.innerHTML = "";
+  dField.hidden = !showDecor;
+  if (showDecor) {
+    DECOR_SLOTS.filter((sl) => !decorSlotOccupied(sl, placement.decorKind)).forEach((slot) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "plant-spot decor-spot";
+      b.style.left = slot.x + "%";
+      b.style.bottom = slot.y + "%";
+      b.setAttribute("aria-label", t("decorChooseSpot"));
+      b.innerHTML = "<span aria-hidden=\"true\">✦</span>";
+      b.addEventListener("click", () => placeDecorAt(slot));
+      dField.appendChild(b);
+    });
+  }
+}
+function renderDecorations() {
+  const field = $("decorField");
+  if (!field) return;
+  field.innerHTML = "";
+  state.decorations.placed.forEach((d) => {
+    const el = document.createElement("div");
+    el.className = "farm-decor decor-" + d.kind +
+      (placement.mode === "edit" ? " move-selectable" : "") +
+      (placement.decorKind === d.kind ? " is-selected" : "");
+    el.style.left = d.x + "%";
+    el.style.bottom = d.y + "%";
+    el.textContent = d.kind === "flowers" ? "🌸🌼" : DECOR_ICON[d.kind];
+    el.setAttribute("aria-label", t("decor" + d.kind.charAt(0).toUpperCase() + d.kind.slice(1)));
+    if (placement.mode === "edit") {
+      el.setAttribute("role", "button");
+      el.setAttribute("tabindex", "0");
+      const pick = () => {
+        placement.decorKind = placement.decorKind === d.kind ? null : d.kind;
+        placement.treeId = null;
+        renderFarm(false); renderDashboard();
+      };
+      el.addEventListener("click", pick);
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    }
+    field.appendChild(el);
   });
 }
 function plantAt(spot) {
-  if (state.unplanted <= 0 || spotOccupied(spot, -1)) return false;
-  const balanceBefore = balance();
-  const used = new Set(state.trees.map((t) => t.plot));
+  if (state.inventory.length <= 0 || spotOccupied(spot, null)) return false;
+  const before = totals();
+  const idx = Math.max(0, state.inventory.findIndex((i) => i.id === placement.inventoryId));
+  const item = state.inventory.splice(idx, 1)[0]; // same id: planting never re-mints
+  const used = new Set(state.trees.map((tr) => tr.plot));
   let plot = 0; while (used.has(plot)) plot += 1;
-  state.trees.push({ plot, spot: spot.id, x: spot.x, y: spot.y,
-    species: state.treeVariety || "oak", plantedAt: Date.now() });
-  state.unplanted -= 1; // placement consumes inventory; balance unchanged
-  console.assert(balance() === balanceBefore, "planting must not change balance");
+  state.trees.push({ id: item.id, earnedAt: item.earnedAt, plot, spot: spot.id,
+    x: spot.x, y: spot.y, species: state.treeVariety || "oak", plantedAt: Date.now() });
+  syncInventoryCount(state);
+  assertNoMint(before, "planting");
   const rec = dayRecord(today()); rec.planted += 1; rec.checkin = true;
-  if (state.unplanted <= 0) placement = { mode: null, treeIndex: null };
-  save();
+  placement = { mode: null, treeId: null, decorKind: null, inventoryId: null };
+  save(); // persists immediately, outside Edit Mode
   renderFarm(true); renderDashboard(); renderProgress();
   chime([523.25, 659.25, 783.99, 1046.5]); buzz([30, 40, 30]); leaves();
   toast("🌳 " + t(CONGRATS[earnedTrees() % CONGRATS.length]) + " " + t("plantedToast", { amount: money(balance()) }));
@@ -521,33 +760,116 @@ function plantAt(spot) {
   return true;
 }
 function moveTreeTo(spot) {
-  const i = placement.treeIndex;
-  if (i === null || !state.trees[i] || spotOccupied(spot, i)) return false;
-  const countBefore = earnedTrees(), balanceBefore = balance();
-  state.trees[i].spot = spot.id; state.trees[i].x = spot.x; state.trees[i].y = spot.y;
-  placement = { mode: null, treeIndex: null };
-  console.assert(earnedTrees() === countBefore && balance() === balanceBefore,
-    "moving a tree must never create a tree or change balance");
-  save();
+  const tree = state.trees.find((tr) => tr.id === placement.treeId);
+  if (!tree || spotOccupied(spot, tree.id)) return false;
+  const before = totals();
+  tree.spot = spot.id; tree.x = spot.x; tree.y = spot.y; // position only
+  assertNoMint(before, "moving a tree");
+  placement.treeId = null;
+  if (placement.mode !== "edit") { save(); toast(t("movedToast")); }
   renderFarm(false); renderDashboard();
   chime([659.25, 783.99]); buzz(25);
-  toast(t("movedToast"));
   return true;
 }
-function enterPlantMode() {
-  if (state.unplanted <= 0) return;
-  placement = { mode: placement.mode === "plant" ? null : "plant", treeIndex: null };
+function placeDecorAt(slot) {
+  const kind = placement.decorKind;
+  if (!kind || !decorUnlocked(kind) || decorSlotOccupied(slot, kind)) return false;
+  const before = totals();
+  const existing = state.decorations.placed.find((d) => d.kind === kind);
+  if (existing) { existing.slot = slot.id; existing.x = slot.x; existing.y = slot.y; }
+  else state.decorations.placed.push({ id: "decor-" + kind, kind, slot: slot.id, x: slot.x, y: slot.y });
+  assertNoMint(before, "placing a decoration");
+  placement.decorKind = null;
+  if (placement.mode !== "edit") {
+    placement.mode = null;
+    save(); toast(t("decorPlacedToast"));
+  }
+  renderFarm(false); renderDashboard(); renderProfile();
+  chime([659.25, 783.99]); buzz(20);
+  return true;
+}
+function returnSelectedToInventory() {
+  const before = totals();
+  if (placement.treeId) {
+    const idx = state.trees.findIndex((tr) => tr.id === placement.treeId);
+    if (idx < 0) return false;
+    const tree = state.trees.splice(idx, 1)[0];
+    state.inventory.push({ id: tree.id, earnedAt: tree.earnedAt }); // identity preserved
+    state.inventory.sort((a, b) => a.earnedAt - b.earnedAt);
+    syncInventoryCount(state);
+    placement.treeId = null;
+  } else if (placement.decorKind) {
+    state.decorations.placed = state.decorations.placed.filter((d) => d.kind !== placement.decorKind);
+    placement.decorKind = null;
+  } else return false;
+  assertNoMint(before, "returning to inventory");
+  hideTreePopover();
+  renderFarm(false); renderDashboard();
+  buzz(20);
+  return true;
+}
+/* ---------- Edit Mode session ---------- */
+function enterEditMode() {
+  if (placement.mode === "edit") return;
+  editSession = JSON.parse(JSON.stringify({
+    trees: state.trees, inventory: state.inventory,
+    decorations: state.decorations,
+  }));
+  placement = { mode: "edit", treeId: null, decorKind: null, inventoryId: null };
+  hideTreePopover();
+  renderFarm(false); renderDashboard();
+  $("farmScene").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
+}
+function confirmEdit() {
+  if (!editSession) return;
+  editSession = null; // clear first so save() persists the session
+  placement = { mode: null, treeId: null, decorKind: null, inventoryId: null };
+  hideTreePopover();
+  save();
+  collectEarned(); // anything that became due during editing
+  renderFarm(false); renderDashboard();
+  toast(t("editSavedToast"));
+  chime([659.25, 783.99]); buzz(25);
+}
+function cancelEdit() {
+  if (!editSession) return;
+  state.trees = editSession.trees;
+  state.inventory = editSession.inventory;
+  state.decorations = editSession.decorations;
+  syncInventoryCount(state);
+  editSession = null;
+  placement = { mode: null, treeId: null, decorKind: null, inventoryId: null };
+  hideTreePopover();
+  save(); // re-persist the restored farm (unchanged values)
+  collectEarned();
+  renderFarm(false); renderDashboard();
+  toast(t("editCancelledToast"));
+}
+function enterPlantMode(inventoryId) {
+  if (state.inventory.length <= 0) return;
+  if (placement.mode === "edit") return;
+  const same = placement.mode === "plant" && placement.inventoryId === (inventoryId || null);
+  placement = same
+    ? { mode: null, treeId: null, decorKind: null, inventoryId: null }
+    : { mode: "plant", treeId: null, decorKind: null, inventoryId: inventoryId || null };
   renderFarm(false); renderDashboard();
   if (placement.mode === "plant") $("farmScene").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
 }
-function plantOne() { enterPlantMode(); } // legacy entry (button + deep link)
+function plantOne() { enterPlantMode(null); } // legacy entry (button + deep link)
+window.__hfPlacementMap = placementMap;
+window.__hfDecorPlacementMap = decorPlacementMap;
 
 function startStreak(headStartMs) {
   const now = Date.now(), elapsed = headStartMs || 0;
   const banked = Math.floor(elapsed / TREE_MS);
   state.onboarded = true;
   state.streakStart = now - elapsed;
-  state.unplanted += banked;
+  const taken = new Set([...state.trees.map((t) => t.id), ...state.inventory.map((i) => i.id)]);
+  for (let i = 0; i < banked; i++) {
+    const earnedAt = state.streakStart + (i + 1) * TREE_MS; // scheduled, deterministic
+    state.inventory.push({ id: uniqueTreeId(earnedAt, taken), earnedAt });
+  }
+  syncInventoryCount(state);
   state.nextTreeAt = state.streakStart + (banked + 1) * TREE_MS;
   dayRecord(today()).checkin = true;
   save(); renderAll(false);
@@ -555,11 +877,15 @@ function startStreak(headStartMs) {
 }
 
 function setback() {
+  // Progression Engine rule: a setback resets ONLY the streak timer.
+  // Earned trees (planted + inventory), balance and history are permanent.
+  const before = totals();
   state.bestStreakMs = Math.max(state.bestStreakMs || 0, streakMs());
   state.setbacks += 1;
   state.streakStart = Date.now();
   state.nextTreeAt = state.streakStart + TREE_MS;
   dayRecord(today()).checkin = true;
+  assertNoMint(before, "a setback");
   save(); renderAll(false);
   toast(t("setbackToast"));
 }
@@ -605,6 +931,27 @@ function skyClass() {
   if (h >= 17 && h < 20) return "sky-dusk";
   return "sky-night";
 }
+/* Compact tree popover (not a modal): type, stage, planted date,
+   plus Move/Return actions while in Edit Mode. */
+let popoverTreeId = null;
+function showTreePopover(tree, info) {
+  const pop = $("treePopover");
+  if (!pop) return;
+  popoverTreeId = tree.id;
+  $("treePopoverText").textContent = "🌳 " + info + " · " +
+    new Date(tree.plantedAt).toLocaleDateString(lang, { dateStyle: "medium" });
+  $("treePopoverActions").hidden = placement.mode !== "edit";
+  pop.style.left = Math.min(82, Math.max(18, tree.x)) + "%";
+  pop.style.bottom = Math.min(78, tree.y + 16) + "%";
+  pop.hidden = false;
+}
+function hideTreePopover() {
+  popoverTreeId = null;
+  const pop = $("treePopover");
+  if (pop) pop.hidden = true;
+  const card = $("treeInfo");
+  if (card) card.hidden = true;
+}
 function renderFarm(justPlanted) {
   const scene = $("farmScene");
   const month = new Date().getMonth();
@@ -624,7 +971,7 @@ function renderFarm(justPlanted) {
   const bf = $("butterflies");
   if (bf) bf.hidden = !(n >= 3 && !night && skyClass() !== "sky-dusk" && mins < 30);
   $("pond").hidden = !(n >= DECOR_UNLOCK.pond && state.decor.pond);
-  $("bench").hidden = !(n >= DECOR_UNLOCK.bench && state.decor.bench);
+  $("bench").hidden = true; // bench is a placed decoration now (renderDecorations)
   $("fireflies").hidden = !night;
   // Subtle companion visitor: appears for part of each hour, never a pet mechanic.
   $("companion").hidden = !(n >= 5 && new Date().getMinutes() < 20);
@@ -681,7 +1028,7 @@ function renderFarm(justPlanted) {
     const svg = el.querySelector("svg");
     if (svg) svg.style.animationDelay = (seeded(tree.plot + 31) * 4).toFixed(2) + "s";
     el.title = t("treeTapHint");
-    if (placement.mode !== "move") {
+    if (placement.mode !== "edit") {
       // Tap a tree to see its story: species, growth stage, age.
       el.classList.add("tree-tappable");
       el.setAttribute("role", "button");
@@ -694,33 +1041,40 @@ function renderFarm(justPlanted) {
         age: ageDays < 1 ? t("treeAgeToday") : t("treeAgeDays", { n: num(ageDays) }),
       });
       el.setAttribute("aria-label", info);
-      const showInfo = () => {
-        const card = $("treeInfo");
-        if (card) { card.textContent = "🌳 " + info; card.hidden = false; }
-        buzz(15);
-      };
+      const showInfo = () => { showTreePopover(tree, info); buzz(15); };
       el.addEventListener("click", showInfo);
       el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showInfo(); } });
     }
-    if (placement.mode === "move") {
-      const realIndex = offset + idx;
+    if (placement.mode === "edit") {
       el.classList.add("move-selectable");
-      if (placement.treeIndex === realIndex) el.classList.add("is-selected");
+      if (placement.treeId === tree.id) el.classList.add("is-selected");
       el.setAttribute("role", "button");
       el.setAttribute("tabindex", "0");
       el.setAttribute("aria-label", t("moveChooseTree"));
-      const pick = () => { placement.treeIndex = realIndex; renderFarm(false); renderDashboard(); };
+      const pick = () => {
+        placement.treeId = placement.treeId === tree.id ? null : tree.id;
+        placement.decorKind = null;
+        const stageKey2 = "treeStage" + stageInfo.name.charAt(0).toUpperCase() + stageInfo.name.slice(1);
+        const ageDays2 = Math.floor((Date.now() - tree.plantedAt) / (24 * HOUR));
+        showTreePopover(tree, t("treeInfo", {
+          species: t(tree.species === "pine" ? "varietyPine" : tree.species === "blossom" ? "varietyBlossom" : "varietyOak"),
+          stage: t(stageKey2),
+          age: ageDays2 < 1 ? t("treeAgeToday") : t("treeAgeDays", { n: num(ageDays2) }),
+        }));
+        renderFarm(false); renderDashboard();
+      };
       el.addEventListener("click", pick);
       el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
     }
     field.appendChild(el);
   });
   renderSpots();
+  renderDecorations();
 
   const flowers = $("flowers");
   flowers.innerHTML = "";
-  flowers.hidden = !(n >= DECOR_UNLOCK.flowers && state.decor.flowers);
-  if (n >= DECOR_UNLOCK.flowers && state.decor.flowers) {
+  flowers.hidden = true; // flowers are a placed decoration now
+  if (false) {
     const count = Math.min(26, 6 + n);
     for (let i = 0; i < count; i++) {
       const f = document.createElement("span");
@@ -732,6 +1086,46 @@ function renderFarm(justPlanted) {
   }
 }
 
+/* Inventory UI: tap a waiting tree -> empty plots highlight -> tap a
+   plot to plant (persists immediately). Tap an unlocked decoration
+   -> decoration slots highlight -> tap to place. Locked decorations
+   show their unlock threshold; nothing is ever bought. */
+function renderInventoryItems() {
+  const wrap = $("inventoryItems");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+  state.inventory.slice(0, 24).forEach((item) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "inventory-item" + (placement.inventoryId === item.id && placement.mode === "plant" ? " is-chosen" : "");
+    b.textContent = "🌱 " + t("inventoryTreeItem");
+    b.setAttribute("aria-pressed", String(placement.inventoryId === item.id && placement.mode === "plant"));
+    b.addEventListener("click", () => enterPlantMode(item.id));
+    wrap.appendChild(b);
+  });
+  DECOR_KINDS.forEach((kind) => {
+    const placed = state.decorations.placed.some((d) => d.kind === kind);
+    if (placed) return;
+    const b = document.createElement("button");
+    b.type = "button";
+    const unlocked = decorUnlocked(kind);
+    b.className = "inventory-item decor-item" + (placement.decorKind === kind && placement.mode === "decor" ? " is-chosen" : "");
+    b.disabled = !unlocked;
+    b.textContent = DECOR_ICON[kind] + " " + t("decor" + kind.charAt(0).toUpperCase() + kind.slice(1)) +
+      (unlocked ? "" : " · " + t("unlockAt", { n: num(DECOR_UNLOCK[kind]) }));
+    b.setAttribute("aria-pressed", String(placement.decorKind === kind && placement.mode === "decor"));
+    b.addEventListener("click", () => {
+      if (placement.mode === "edit") return;
+      const same = placement.mode === "decor" && placement.decorKind === kind;
+      placement = same
+        ? { mode: null, treeId: null, decorKind: null, inventoryId: null }
+        : { mode: "decor", treeId: null, decorKind: kind, inventoryId: null };
+      renderFarm(false); renderDashboard();
+      if (placement.mode === "decor") $("farmScene").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
+    });
+    wrap.appendChild(b);
+  });
+}
 function renderDashboard() {
   $("streakText").textContent = fmtDuration(streakMs());
   $("bestText").textContent = bestMs() > 0 ? fmtDuration(bestMs()) : "—";
@@ -751,15 +1145,23 @@ function renderDashboard() {
     seeds.removeAttribute("aria-hidden");
     seeds.setAttribute("role", "img");
   }
+  renderInventoryItems();
   const hint = $("placementHint");
   const hintText = placement.mode === "plant" ? t("plantChooseSpot")
-    : placement.mode === "move" ? t(placement.treeIndex === null ? "moveChooseTree" : "moveChooseSpot") : "";
+    : placement.mode === "decor" ? t("decorChooseSpot")
+    : placement.mode === "edit" ? t(placement.treeId ? "moveChooseSpot"
+        : placement.decorKind ? "decorChooseSpot" : "editHint") : "";
   hint.hidden = !hintText; hint.textContent = hintText;
-  $("moveBtn").disabled = state.trees.length === 0;
-  $("moveBtn").textContent = placement.mode === "move" ? t("moveCancel") : t("moveTree");
+  $("moveBtn").disabled = state.trees.length === 0 && state.decorations.placed.length === 0;
+  $("moveBtn").textContent = placement.mode === "edit" ? t("editModeOn") : t("editMode");
   const cancelBtn = $("placementCancelBtn");
-  cancelBtn.hidden = placement.mode === null;
-  cancelBtn.textContent = placement.mode === "move" ? t("moveCancel") : t("plantCancel");
+  cancelBtn.hidden = placement.mode === null || placement.mode === "edit";
+  cancelBtn.textContent = t("plantCancel");
+  const editBar = $("editBar");
+  if (editBar) {
+    editBar.hidden = placement.mode !== "edit";
+    $("editReturnBtn").disabled = !placement.treeId && !placement.decorKind;
+  }
   if (!state.onboarded) {
     btn.disabled = true; btn.classList.remove("ready");
     $("plantNote").textContent = t("plantNoteBegin");
@@ -795,8 +1197,8 @@ function renderHud() {
   }
   const edit = $("hudEditBtn");
   if (edit) {
-    edit.disabled = state.trees.length === 0;
-    edit.setAttribute("aria-pressed", String(placement.mode === "move"));
+    edit.disabled = state.trees.length === 0 && state.decorations.placed.length === 0;
+    edit.setAttribute("aria-pressed", String(placement.mode === "edit"));
   }
   const badge = $("hudInventoryBadge");
   if (badge) { badge.hidden = state.unplanted <= 0; badge.textContent = num(state.unplanted); }
@@ -1111,9 +1513,12 @@ function renderProfile() {
   $("varietyHint").textContent = nextVariety ? t("unlockAt", { n: num(VARIETY_UNLOCK[nextVariety]) }) + " · " + t(nextVariety === "pine" ? "varietyPine" : "varietyBlossom") : "";
   document.querySelectorAll(".decor-toggle").forEach((btn) => {
     const kind = btn.getAttribute("data-decor");
-    const unlocked = n >= DECOR_UNLOCK[kind];
+    const unlocked = earnedTrees() >= DECOR_UNLOCK[kind];
     btn.disabled = !unlocked;
-    btn.setAttribute("aria-checked", String(unlocked && state.decor[kind]));
+    const on = DECOR_KINDS.includes(kind)
+      ? state.decorations.placed.some((d) => d.kind === kind)
+      : state.decor[kind];
+    btn.setAttribute("aria-checked", String(unlocked && on));
     const hint = document.querySelector('[data-decor-hint="' + kind + '"]');
     if (hint) hint.textContent = unlocked ? "" : t("unlockAt", { n: num(DECOR_UNLOCK[kind]) });
   });
@@ -1314,13 +1719,6 @@ function showSubview(name) {
     $("view-" + v).hidden = v !== name;
     $("view-" + v).classList.toggle("is-active", v === name);
   });
-  // HUD buttons delegate to the same actions as the dashboard buttons.
-  $("hudPlantBtn").addEventListener("click", plantOne);
-  $("hudEditBtn").addEventListener("click", () => $("moveBtn").click());
-  $("hudInventoryBtn").addEventListener("click", () => {
-    document.querySelector(".inventory").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
-  });
-  $("hudSettingsBtn").addEventListener("click", () => showView("profile"));
   document.querySelectorAll(".subtab").forEach((b) => {
     const active = b.getAttribute("data-subview") === name;
     b.classList.toggle("is-active", active);
@@ -1384,15 +1782,27 @@ function init() {
     b.addEventListener("click", () => showView(b.getAttribute("data-view"))));
 
   $("plantBtn").addEventListener("click", plantOne);
+  // HUD buttons delegate to the same actions as the dashboard buttons.
+  $("hudPlantBtn").addEventListener("click", plantOne);
+  $("hudEditBtn").addEventListener("click", () => $("moveBtn").click());
+  $("hudInventoryBtn").addEventListener("click", () => {
+    document.querySelector(".inventory").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
+  });
+  $("hudSettingsBtn").addEventListener("click", () => showView("profile"));
   $("moveBtn").addEventListener("click", () => {
-    placement = placement.mode === "move" ? { mode: null, treeIndex: null } : { mode: "move", treeIndex: null };
-    renderFarm(false); renderDashboard();
-    if (placement.mode === "move") $("farmScene").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
+    if (placement.mode === "edit") confirmEdit(); else enterEditMode();
   });
   $("placementCancelBtn").addEventListener("click", () => {
-    placement = { mode: null, treeIndex: null };
+    placement = { mode: null, treeId: null, decorKind: null, inventoryId: null };
+    hideTreePopover();
     renderFarm(false); renderDashboard();
   });
+  $("editConfirmBtn").addEventListener("click", confirmEdit);
+  $("editCancelBtn").addEventListener("click", cancelEdit);
+  $("editReturnBtn").addEventListener("click", returnSelectedToInventory);
+  $("treePopoverClose").addEventListener("click", hideTreePopover);
+  $("treePopoverReturn").addEventListener("click", returnSelectedToInventory);
+  $("treePopoverMove").addEventListener("click", () => { hideTreePopover(); renderFarm(false); renderDashboard(); });
   document.querySelectorAll(".subtab").forEach((b) =>
     b.addEventListener("click", () => showSubview(b.getAttribute("data-subview"))));
   document.querySelectorAll("[data-memory-diff]").forEach((c) =>
@@ -1428,7 +1838,20 @@ function init() {
   document.querySelectorAll(".decor-toggle").forEach((btn) =>
     btn.addEventListener("click", () => {
       const kind = btn.getAttribute("data-decor");
-      state.decor[kind] = !state.decor[kind]; save(); renderFarm(false); renderProfile();
+      if (DECOR_KINDS.includes(kind)) {
+        // Toggle = place at default slot / return to inventory.
+        const placed = state.decorations.placed.some((d) => d.kind === kind);
+        if (placed) state.decorations.placed = state.decorations.placed.filter((d) => d.kind !== kind);
+        else if (decorUnlocked(kind)) {
+          const slot = DECOR_SLOTS.find((sl) => sl.id === DECOR_DEFAULT_SLOT[kind] && !decorSlotOccupied(sl, kind))
+            || DECOR_SLOTS.find((sl) => !decorSlotOccupied(sl, kind));
+          if (slot) state.decorations.placed.push({ id: "decor-" + kind, kind, slot: slot.id, x: slot.x, y: slot.y });
+        }
+        state.decor[kind] = !placed;
+      } else {
+        state.decor[kind] = !state.decor[kind];
+      }
+      save(); renderFarm(false); renderDashboard(); renderProfile();
     }));
   $("plusInterestBtn").addEventListener("click", () => { state.plusInterest = true; save(); renderProfile(); });
   $("shareBtn").addEventListener("click", shareFarm);

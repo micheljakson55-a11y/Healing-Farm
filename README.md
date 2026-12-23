@@ -167,3 +167,29 @@ meadow with 10 planting beds → grain texture), with dynamic layers
 styled at the end of `styles.css`. HUD buttons delegate to the
 existing actions in `app.js` (`renderHud` syncs their state);
 planting/move/inventory logic and balance semantics are unchanged.
+
+## State schema v2 & migration (Stage 2)
+
+Local-first in `localStorage["healingFarmV1"]`. Three separate systems:
+
+1. **Progression Engine** — `streakStart`/`nextTreeAt` timestamps only;
+   1 tree per 3 clean hours. Setbacks reset the streak timer only.
+2. **Inventory** — `inventory: [{id, earnedAt}]` unplaced earned trees
+   (`unplanted` is a mirror of its length) plus unlocked decorations
+   (stones 3, flowers 5, bench 10, lanterns 15 earned trees) not placed.
+3. **Placement Map** — derived: `trees[]` (`{id, earnedAt, plot, spot,
+   x, y, species, plantedAt}`) maps plot/spot → tree id;
+   `decorations.placed[]` (`{id, kind, slot, x, y}`) maps decoration
+   slot → decoration id. Moving updates position only.
+
+Every earned tree has a **deterministic id** (`tree-<earnedAt>[-index]`)
+from its scheduled earning time, so the same tree keeps its identity
+across planting, moving, returning to inventory, reloads, and cloud
+merge — duplicates are deduped by id and can never mint rewards.
+
+`migrateState(old)` in `app.js` upgrades any older stored object to
+`version: 2` without losing trees, streaks, timestamps, journal or
+settings: count-only inventories expand into deterministic-id items,
+duplicate ids/spots are deduped, and flowers/bench default-place as
+the old ambient layers showed them. Edit Mode is a session: nothing
+persists until **Confirm**; **Cancel** restores the pre-edit farm.

@@ -448,3 +448,36 @@ html[lang="ar"] .grove-pick strong,.grove-pick[lang="ar"] strong{font-family:var
   .plant-spot{animation:none}
   .hud-btn,.hud-icon-btn{transition:none}
 }
+
+/* ===== Stage 2: inventory, decorations, Edit Mode, tree popover ===== */
+.decor-field{position:absolute;inset:auto 0 74px 0;height:56%;z-index:8;pointer-events:none}
+.farm-decor{position:absolute;transform:translate(-50%,-100%);font-size:26px;line-height:1;
+  filter:drop-shadow(0 2px 2px rgba(53,75,58,.3));min-width:48px;min-height:48px;
+  display:flex;align-items:flex-end;justify-content:center}
+.farm-decor.decor-flowers{font-size:19px;letter-spacing:-4px}
+.farm-decor.move-selectable{pointer-events:auto;cursor:pointer}
+.farm-decor.move-selectable:hover,.farm-decor.move-selectable:focus-visible{filter:drop-shadow(0 0 7px rgba(183,124,101,.9));outline:none}
+.farm-decor.is-selected{filter:drop-shadow(0 0 10px rgba(183,124,101,1))}
+.decor-spot-field{z-index:10}
+.plant-spot.decor-spot{border-color:#B77C65;background:rgba(241,227,201,.92);color:#B77C65}
+.inventory-items{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.inventory-item{min-height:48px;padding:10px 14px;border-radius:999px;border:1px solid var(--line);
+  background:var(--sage);color:var(--forest);font:inherit;font-weight:600;cursor:pointer}
+.inventory-item:hover:not(:disabled),.inventory-item:focus-visible{border-color:#B77C65;outline:none}
+.inventory-item.is-chosen{background:#B77C65;color:#fff;border-color:#B77C65}
+.inventory-item:disabled{opacity:.55;cursor:not-allowed}
+.edit-bar{margin-top:12px;padding:12px;border:1px dashed #B77C65;border-radius:16px;background:rgba(241,227,201,.55)}
+.edit-bar .button-row{display:flex;flex-wrap:wrap;gap:8px}
+.edit-bar .btn{min-height:48px;flex:1}
+.tree-popover{position:absolute;z-index:14;transform:translate(-50%,0);max-width:min(280px,78%);
+  background:rgba(255,253,246,.97);border:1px solid var(--line);border-radius:16px;
+  box-shadow:0 8px 24px rgba(53,75,58,.25);padding:12px 40px 12px 14px;color:var(--forest)}
+html[dir="rtl"] .tree-popover{padding:12px 14px 12px 40px}
+.tree-popover p{margin:0;font-size:.92rem;line-height:1.45}
+.tree-popover-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.tree-popover-actions .btn{min-height:48px}
+.tree-popover-close{position:absolute;top:2px;inset-inline-end:2px;width:48px;height:48px;
+  border:0;background:transparent;color:var(--forest);font-size:16px;cursor:pointer;border-radius:50%}
+@media (prefers-reduced-motion:reduce){
+  .inventory-item,.farm-decor,.tree-popover{transition:none;animation:none}
+}
