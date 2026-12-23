@@ -39,18 +39,19 @@ Community tab first opens, so the farm stays fast).
 | `index.html` | 4 destinations: Farm / Community / Play / More (More = Progress, Daily Growth, Support, Journal, Profile sub-tabs) |
 | `styles.css` | Palette (cream `#F5F2E9`, sage `#DDE8D5`, leaf `#78966C`, forest `#354B3A`, beige `#C99A63`), farm scenery, RTL rules |
 | `app.js` | State, 3-hour timer, rendering, interactions. Start with the architecture comment at the top |
-| `community.js` | Gathering Grove: Supabase auth + English Grove realtime chat, reactions, replies, report/block |
+| `community.js` | Gathering Grove: guest-first Supabase chat, all three groves realtime, reactions, replies, report/block |
 | `i18n.js` | Every interface text in en/ar/es/fr/pt/de. Add new keys to **every** language |
 | `sw.js` | Service worker: offline app shell + font caching. Bump `CACHE` version when files change |
 | `manifest.webmanifest` | PWA install metadata + shortcuts |
 | `generate-icons.py` | Regenerates `icons/*.png` (run by the Cloudflare build) |
 
-Farm data lives only on the user's device in `localStorage`
+Farm data lives on the user's device in `localStorage`
 (`healingFarmV1`) — the farm is fully anonymous, account or not.
-Clearing browser data removes a user's farm; cloud sync is a future
-step (see below), not implemented yet. Chat data (account email,
-username/avatar, messages, reactions, reports, blocks) lives in
-Supabase, protected by Row Level Security (authenticated-only).
+Clearing browser data removes a guest's farm. Email-account users
+additionally sync a farm snapshot to Supabase (see Cloud sync below).
+Chat data (guest/account identity, username/avatar, messages,
+reactions, reports, blocks) lives in Supabase, protected by Row
+Level Security (authenticated-only; guests are anonymous-auth users).
 
 ## Editing & deploying
 
@@ -76,46 +77,83 @@ Supabase, protected by Row Level Security (authenticated-only).
   the app is open/recently used or on reopen. No PWA home-screen widget
   API exists; install + shortcuts + reminders are the substitute.
 
-## Community (Gathering Grove) — LIVE, English Grove first
+## Community (Gathering Grove) — LIVE, all three groves, guest-first
 
-Real chat, no simulation. **English Grove is open**; Arabic and Spanish
-groves show "opening soon, after the English Grove is tested" and open
-only after auth/moderation/messaging are validated with real people.
+Real chat, no simulation. **English, Arabic and Spanish groves are
+all open**, picked from the obvious picker at the top of Community.
+**Anyone chats instantly with no account**: opening Community signs
+the visitor in anonymously (Supabase `signInAnonymously`), auto-creates
+a profile with a random friendly username (e.g. `GentleFern123`) and
+default 🌱 avatar, and drops them straight into the group chat.
+Guests can change name/avatar anytime (Edit name). An email account
+is **optional**, only to keep identity + farm across devices:
+"Save my identity" converts the anonymous user into a permanent
+account via `updateUser({email, password})` — same user id, so the
+profile and messages are kept (with email confirmation on, they stay
+a guest until they confirm and can keep chatting meanwhile). Signing
+into a *different* existing account replaces the guest identity
+(the app confirms first). Sign out returns to a fresh guest.
 
+- **⚠️ Owner must enable anonymous sign-ins** in the Supabase
+  dashboard: Authentication → Providers → **Anonymous sign-ins** → on.
+  Until then guests see an honest "guest chat is not switched on yet"
+  message and can still sign in with an email account. (This is a
+  dashboard toggle; it cannot be done from frontend code or SQL.)
 - **Backend:** Supabase project `xdlxmcoxzsadyitodjfs`. Tables:
   `profiles(id, username unique, avatar)`,
   `messages(id, grove en/ar/es, user_id, body, reply_to, deleted, created_at)`,
   `reactions(message_id, user_id, emoji)`,
   `reports(reporter_id, message_id, reason)`,
-  `blocks(blocker_id, blocked_id)`. RLS is authenticated-only;
-  Realtime is on for `messages` + `reactions`.
+  `blocks(blocker_id, blocked_id)`. RLS is authenticated-only —
+  anonymous users carry the `authenticated` role, so the existing
+  own-row policies work for guests unchanged. Realtime is on for
+  `messages` + `reactions`, subscribed per-grove; the Arabic grove
+  message area is RTL.
 - **Keys:** only the public **publishable** key is in `community.js`
   (safe in frontend code because RLS enforces access). A secret /
   service-role key must **never** be added to frontend code.
-- **Accounts are optional.** Farm, games, SOS work anonymously.
-  Email+password account → choose username + avatar emoji → chat.
-  Session persists on the device; sign out is in the chat header.
-- **Chat features:** last 100 messages, realtime updates, replies,
-  emoji reactions (tap to toggle), delete own message (soft delete),
-  report message, block user (their messages hidden for you + recorded),
-  timestamps, spam guard (max 500 chars, min 2s between messages,
-  duplicate guard). No private DMs.
+- **Chat features:** last 100 messages per grove, realtime updates,
+  replies, emoji reactions (tap to toggle), delete own message (soft
+  delete), report message, block user (their messages hidden for you
+  + recorded), timestamps, spam guard (max 500 chars, min 2s between
+  messages, duplicate guard). No private DMs.
 - **Moderation (owner):** review `reports` in the Supabase dashboard
   (Table Editor → reports, join `messages` by `message_id`); soft-delete
   a message by setting `messages.deleted = true`; remove/ban a user via
-  Authentication → Users. There is no in-app admin UI yet.
-- **⚠️ Owner setup still needed in Supabase dashboard:**
-  Authentication → URL Configuration → set Site URL to
-  `https://healingfarm.pages.dev` and add it (plus
-  `https://healingfarm.pages.dev/**`) to Redirect URLs, so email
-  confirmation links return to the site. If email confirmation is ON
-  (Authentication → Providers → Email), new users must confirm by email
-  before signing in — the app shows a "check your email" state for this.
-- **Cloud sync:** NOT implemented — there is no farm table yet, and the
-  UI does not pretend otherwise. Next step: add a `farm_snapshots`
-  table (user_id, state jsonb, updated_at, RLS owner-only), offer
-  "save farm to account" on login, and merge idempotently (keyed by
-  tree plantedAt+spot) so no tree/reward is duplicated or lost.
-- **Opening Arabic/Spanish:** change the grove gating in
-  `community.js`/`index.html` once English Grove moderation is proven;
-  messages already carry a `grove` column (`ar`/`es` ready).
+  Authentication → Users. There is no in-app admin UI yet. Guest
+  accounts are real auth users, so banning works the same way.
+- **Auth URLs:** Site URL `https://healingfarm.pages.dev` and Redirect
+  URL `https://healingfarm.pages.dev/**` are set in Authentication →
+  URL Configuration, so email confirmation links return to the site.
+
+## Cloud farm sync (email accounts) — client ready, one SQL to run
+
+Client code is implemented (`mergeFarmState` + `hfOnAccountUser` in
+`app.js`): when a permanent email account is signed in, the farm
+snapshot is loaded, merged idempotently with the local farm (trees
+unioned by `plantedAt`, total earned = max of both sides so no tree
+or reward can duplicate, journal/check-ins/history unioned), saved
+locally, and kept backed up (debounced) on every change. Guests never
+sync. If the table below does not exist yet, sync disables itself
+silently and the farm works exactly as before.
+
+**Owner: run this once in Supabase → SQL Editor:**
+
+```sql
+create table if not exists public.farm_snapshots (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  state jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.farm_snapshots enable row level security;
+create policy "own farm snapshot select" on public.farm_snapshots
+  for select to authenticated using (auth.uid() = user_id);
+create policy "own farm snapshot insert" on public.farm_snapshots
+  for insert to authenticated with check (auth.uid() = user_id);
+create policy "own farm snapshot update" on public.farm_snapshots
+  for update to authenticated using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+```
+
+Note: anonymous guests technically could write a snapshot row under
+these policies, but the client only syncs permanent email accounts.

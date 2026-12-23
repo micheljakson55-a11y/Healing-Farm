@@ -22,9 +22,11 @@
    the user taps. Moving a tree changes only its x/y — never the count,
    never the balance.
    COMMUNITY: the Gathering Grove chat lives in community.js (Supabase,
-   lazy-loaded when the Community tab opens). English Grove is open;
-   Arabic/Spanish open after testing. Accounts are optional — the farm
-   is fully anonymous/local. Cloud sync is NOT implemented yet.
+   lazy-loaded when the Community tab opens). All three groves
+   (English/Arabic/Spanish) are open and anyone chats instantly as a
+   guest (anonymous sign-in, random editable name). An email account
+   is optional, only to keep identity + farm across devices; account
+   users get farm cloud sync below (farm_snapshots, idempotent merge).
    FUTURE HOOKS (not implemented): cloud sync, Healing Farm Plus
    subscriptions, optional rewarded ads. Essential support stays free.
    ===================================================================== */
@@ -46,9 +48,11 @@ const THRESHOLD = 5.00;              // intended future withdrawal threshold
 const REWARDED_ADS_ENABLED = false;
 function maybeProtectStreakWithAd() { return false; } // future hook only
 /* COMMUNITY: see community.js — Supabase config (public publishable key
-   only), auth, English Grove realtime chat, report/block. Cloud sync of
-   farm progress is a future step (needs a farm table + idempotent merge
-   so no tree/reward duplicates); it is not faked anywhere in the UI. */
+   only), guest-first auth, three realtime groves, report/block.
+   CLOUD SYNC: email-account users sync a farm snapshot (see
+   mergeFarmState + hfOnAccountUser below). Guests stay local-only.
+   If the farm_snapshots table does not exist yet, sync disables
+   itself silently — the farm never breaks because of sync. */
 const STORE_KEY = "healingFarmV1";   // same key as before: old progress migrates
 const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const SUPPORTED = ["en","ar","es","fr","pt","de"];
@@ -208,7 +212,115 @@ function loadState() {
 }
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* storage blocked */ }
+  scheduleCloudSave();
 }
+
+
+/* ---------- cloud farm sync (optional email account only) ----------
+   Guests never sync: their farm is local-only, exactly as before.
+   When community.js reports a permanent (email) account, we load the
+   user's farm_snapshots row, MERGE it with the local farm, save the
+   merged result locally and back to the cloud, then keep saving
+   (debounced) on every local change.
+   Merge is idempotent and can never duplicate a tree or reward:
+   - planted trees are unioned by identity (plantedAt), so the same
+     tree on two devices is still one tree;
+   - total EARNED trees = max(local earned, remote earned), and the
+     inventory is whatever earned trees are not planted yet — so
+     earning/planting on two devices cannot mint extra trees;
+   - journal/check-ins/history/growth are unioned, never removed;
+   - streak keeps the longest, next-tree time keeps the latest
+     (anti-re-earn), setbacks keep the highest count.
+   If the farm_snapshots table is missing (owner has not run the SQL
+   yet) or anything fails, sync turns itself off silently. */
+let cloud = { sb: null, userId: null, ready: false, disabled: false, timer: null, saving: false };
+function treeKey(tr) { return String(tr.plantedAt || ("plot" + tr.plot)); }
+function mergeFarmState(local, remote) {
+  const a = Object.assign(defaultState(), local || {});
+  const b = Object.assign(defaultState(), remote || {});
+  const out = Object.assign({}, a);
+  const byKey = new Map();
+  (b.trees || []).forEach((tr) => byKey.set(treeKey(tr), tr));
+  (a.trees || []).forEach((tr) => byKey.set(treeKey(tr), tr)); // local position wins
+  out.trees = [...byKey.values()].sort((x, y) => (x.plantedAt || 0) - (y.plantedAt || 0));
+  const earned = Math.max((a.trees || []).length + (a.unplanted || 0),
+                          (b.trees || []).length + (b.unplanted || 0),
+                          out.trees.length);
+  out.unplanted = Math.max(0, earned - out.trees.length);
+  out.onboarded = !!(a.onboarded || b.onboarded);
+  out.streakStart = a.streakStart && b.streakStart ? Math.min(a.streakStart, b.streakStart)
+    : (a.streakStart || b.streakStart || null);
+  out.nextTreeAt = a.nextTreeAt && b.nextTreeAt ? Math.max(a.nextTreeAt, b.nextTreeAt)
+    : (a.nextTreeAt || b.nextTreeAt || null);
+  out.bestStreakMs = Math.max(a.bestStreakMs || 0, b.bestStreakMs || 0);
+  out.setbacks = Math.max(a.setbacks || 0, b.setbacks || 0);
+  const journalByKey = new Map();
+  (b.journal || []).concat(a.journal || []).forEach((e) =>
+    journalByKey.set(String(e.id || (e.ts + "|" + e.text)), e));
+  out.journal = [...journalByKey.values()].sort((x, y) => (x.ts || 0) - (y.ts || 0));
+  out.checkins = Object.assign({}, b.checkins || {}, a.checkins || {});
+  out.intentions = Object.assign({}, b.intentions || {}, a.intentions || {});
+  out.history = {};
+  new Set([...Object.keys(a.history || {}), ...Object.keys(b.history || {})]).forEach((k) => {
+    const ha = (a.history || {})[k] || {}, hb = (b.history || {})[k] || {};
+    out.history[k] = {
+      planted: Math.max(ha.planted || 0, hb.planted || 0),
+      checkin: !!(ha.checkin || hb.checkin),
+      activities: Math.max(ha.activities || 0, hb.activities || 0),
+      _backfilled: true,
+    };
+  });
+  out.growth = {};
+  new Set([...Object.keys(a.growth || {}), ...Object.keys(b.growth || {})]).forEach((k) => {
+    const ga = (a.growth || {})[k] || {}, gb = (b.growth || {})[k] || {};
+    out.growth[k] = {
+      done: [...new Set([...(gb.done || []), ...(ga.done || [])])],
+      reflection: ga.reflection || gb.reflection || null,
+    };
+  });
+  out.journalMilestones = [...new Set([...(b.journalMilestones || []), ...(a.journalMilestones || [])])];
+  ["farmName", "personalGoal", "sosReminder", "focus"].forEach((k) => { out[k] = a[k] || b[k] || out[k]; });
+  out.focusAsked = !!(a.focusAsked || b.focusAsked);
+  return out;
+}
+function scheduleCloudSave() {
+  if (!cloud.ready || cloud.disabled || !cloud.sb || !cloud.userId) return;
+  clearTimeout(cloud.timer);
+  cloud.timer = setTimeout(pushCloudSnapshot, 4000);
+}
+async function pushCloudSnapshot() {
+  if (!cloud.ready || cloud.disabled || cloud.saving) return;
+  cloud.saving = true;
+  try {
+    const { error } = await cloud.sb.from("farm_snapshots")
+      .upsert({ user_id: cloud.userId, state: state, updated_at: new Date().toISOString() });
+    if (error) cloud.disabled = true;   // table missing / RLS: fail silently
+  } catch (e) { cloud.disabled = true; }
+  cloud.saving = false;
+}
+/* Called by community.js whenever the signed-in user changes.
+   sb/user null, or a guest (anonymous) user -> sync off, farm local. */
+window.hfOnAccountUser = async function (sb, user) {
+  if (!sb || !user || user.is_anonymous) {
+    cloud = { sb: null, userId: null, ready: false, disabled: false, timer: null, saving: false };
+    return;
+  }
+  if (cloud.userId === user.id && cloud.ready) return;
+  cloud.sb = sb; cloud.userId = user.id; cloud.disabled = false;
+  try {
+    const { data, error } = await sb.from("farm_snapshots")
+      .select("state,updated_at").eq("user_id", user.id).maybeSingle();
+    if (error) { cloud.disabled = true; return; }  // table not created yet
+    if (data && data.state) {
+      state = mergeFarmState(state, data.state);
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+      renderAll(false);
+    }
+    cloud.ready = true;
+    pushCloudSnapshot();
+  } catch (e) { cloud.disabled = true; }
+};
+window.__hfMergeFarmState = mergeFarmState; // exposed for logic tests
 
 /* ---------- helpers ---------- */
 function dateKey(d) {
@@ -504,10 +616,15 @@ function renderFarm(justPlanted) {
   $("treeCount").textContent = num(n);
   $("farmSub").textContent = state.unplanted > 0 ? t("farmSubReady", { n: num(state.unplanted) }) : t("farmSubDefault");
   $("greeting").textContent = t(state.focus === "recovery" ? "greetingRecovery" : state.focus === "growth" ? "greetingGrowth" : "greetingBoth");
-  $("birds").hidden = n < 25;
+  const night = skyClass() === "sky-night";
+  const mins = new Date().getMinutes();
+  // Ambient life, occasional and calm: birds visit part of each hour
+  // once the farm is growing; butterflies drift on bright days.
+  $("birds").hidden = !(n >= 5 && !night && mins >= 20 && mins < 45);
+  const bf = $("butterflies");
+  if (bf) bf.hidden = !(n >= 3 && !night && skyClass() !== "sky-dusk" && mins < 30);
   $("pond").hidden = !(n >= DECOR_UNLOCK.pond && state.decor.pond);
   $("bench").hidden = !(n >= DECOR_UNLOCK.bench && state.decor.bench);
-  const night = skyClass() === "sky-night";
   $("fireflies").hidden = !night;
   // Subtle companion visitor: appears for part of each hour, never a pet mechanic.
   $("companion").hidden = !(n >= 5 && new Date().getMinutes() < 20);
@@ -560,6 +677,31 @@ function renderFarm(justPlanted) {
     const stageInfo = treeStage(t.plantedAt);
     el.classList.add("tree-" + stageInfo.name);
     el.innerHTML = treeSVG(t.plot, Math.round((30 + depth * 44 + r3 * 10) * stageInfo.scale), t.species, stageInfo.name);
+    // Gentle sway, staggered per tree (CSS respects reduced motion).
+    const svg = el.querySelector("svg");
+    if (svg) svg.style.animationDelay = (seeded(t.plot + 31) * 4).toFixed(2) + "s";
+    el.title = t("treeTapHint");
+    if (placement.mode !== "move") {
+      // Tap a tree to see its story: species, growth stage, age.
+      el.classList.add("tree-tappable");
+      el.setAttribute("role", "button");
+      el.setAttribute("tabindex", "0");
+      const stageKey = "treeStage" + stageInfo.name.charAt(0).toUpperCase() + stageInfo.name.slice(1);
+      const ageDays = Math.floor((Date.now() - t.plantedAt) / (24 * HOUR));
+      const info = t("treeInfo", {
+        species: t(t.species === "pine" ? "varietyPine" : t.species === "blossom" ? "varietyBlossom" : "varietyOak"),
+        stage: t(stageKey),
+        age: ageDays < 1 ? t("treeAgeToday") : t("treeAgeDays", { n: num(ageDays) }),
+      });
+      el.setAttribute("aria-label", info);
+      const showInfo = () => {
+        const card = $("treeInfo");
+        if (card) { card.textContent = "🌳 " + info; card.hidden = false; }
+        buzz(15);
+      };
+      el.addEventListener("click", showInfo);
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showInfo(); } });
+    }
     if (placement.mode === "move") {
       const realIndex = offset + idx;
       el.classList.add("move-selectable");
@@ -598,6 +740,17 @@ function renderDashboard() {
   btn.textContent = placement.mode === "plant" ? t("plantCancel") : t("plantBtn");
   $("inventoryCount").textContent = state.unplanted > 0
     ? t("inventoryCount", { n: num(state.unplanted) }) : t("inventoryEmpty");
+  const seeds = $("inventorySeeds");
+  if (seeds) {
+    // One little seedling per waiting tree (capped), so the inventory
+    // is visible at a glance. Balance already counts these trees.
+    const shown = Math.min(state.unplanted, 12);
+    seeds.textContent = "🌱".repeat(shown) + (state.unplanted > shown ? " +" + num(state.unplanted - shown) : "");
+    seeds.hidden = state.unplanted <= 0;
+    seeds.setAttribute("aria-label", t("inventorySeedsAria", { n: num(state.unplanted) }));
+    seeds.removeAttribute("aria-hidden");
+    seeds.setAttribute("role", "img");
+  }
   const hint = $("placementHint");
   const hintText = placement.mode === "plant" ? t("plantChooseSpot")
     : placement.mode === "move" ? t(placement.treeIndex === null ? "moveChooseTree" : "moveChooseSpot") : "";
