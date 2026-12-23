@@ -193,3 +193,9 @@ settings: count-only inventories expand into deterministic-id items,
 duplicate ids/spots are deduped, and flowers/bench default-place as
 the old ambient layers showed them. Edit Mode is a session: nothing
 persists until **Confirm**; **Cancel** restores the pre-edit farm.
+
+## Final polish: ambient life, tactile feedback, optional audio
+- Ambient: staggered breeze sway (mature trees, tall grass, SVG tufts), occasional falling leaves, 2 drifting butterflies, pond ripples automatically (~22s) and on pond tap. All transform/opacity-only, paused via `body.anim-paused` on `visibilitychange`, disabled under `prefers-reduced-motion`.
+- Tactile: tree tap sway+scale bounce, sapling emergence (soil puff → sprout ease-out) on plant, flower tap petal burst, compact unlock toast for new decorations/milestones (seeded silently for existing farms, `unlocksSeen`).
+- Audio: ambient wind/water is **off by default** (`state.ambientSound`, Settings toggle); existing mute is the master switch. Web Audio synthesis only, `AudioContext` created/resumed only after an explicit user gesture.
+- Performance: the 1s timer tick (`tickCountdown`) updates only countdown/progress/streak text — it never re-renders the SVG farm or inventory. Full renders happen on real state changes.

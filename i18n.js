@@ -292,6 +292,7 @@ decorPlacedToast:"Decoration placed. ✨",
 inventoryTreeItem:"Tree",
 treePopoverMove:"Move",
 treePopoverClose:"Close",
+ambientTitle:"Ambient sounds",ambientText:"Soft wind and water. Off by default.",pondRippleLabel:"Tap the pond for ripples",flowersTapLabel:"Flowers — tap for petals",unlockToast:"Unlocked: {name} ✨",
 syncNote:"Signed-in farm sync is on: your farm is backed up to your account."
 
 },
@@ -581,6 +582,7 @@ decorPlacedToast:"وُضعت الزينة. ✨",
 inventoryTreeItem:"شجرة",
 treePopoverMove:"نقل",
 treePopoverClose:"إغلاق",
+ambientTitle:"الأصوات المحيطة",ambientText:"رياح وماء هادئان. متوقفة افتراضيًا.",pondRippleLabel:"المس البركة لعمل تموّجات",flowersTapLabel:"أزهار — المسها لبتلات",unlockToast:"تم فتح: {name} ✨",
 syncNote:"مزامنة المزرعة مفعّلة: مزرعتك محفوظة في حسابك."
 
 },
@@ -870,6 +872,7 @@ decorPlacedToast:"Decoración colocada. ✨",
 inventoryTreeItem:"Árbol",
 treePopoverMove:"Mover",
 treePopoverClose:"Cerrar",
+ambientTitle:"Sonidos ambientales",ambientText:"Viento y agua suaves. Apagado por defecto.",pondRippleLabel:"Toca el estanque para ondularlo",flowersTapLabel:"Flores: tócalas para ver pétalos",unlockToast:"Desbloqueado: {name} ✨",
 syncNote:"La sincronización está activada: tu granja se guarda en tu cuenta."
 
 },
@@ -1159,6 +1162,7 @@ decorPlacedToast:"Décoration placée. ✨",
 inventoryTreeItem:"Arbre",
 treePopoverMove:"Déplacer",
 treePopoverClose:"Fermer",
+ambientTitle:"Sons d'ambiance",ambientText:"Vent et eau doux. Désactivé par défaut.",pondRippleLabel:"Touchez l'étang pour des ondulations",flowersTapLabel:"Fleurs — touchez pour des pétales",unlockToast:"Débloqué : {name} ✨",
 syncNote:"Synchronisation activée : votre ferme est sauvegardée dans votre compte."
 
 },
@@ -1448,6 +1452,7 @@ decorPlacedToast:"Decoração colocada. ✨",
 inventoryTreeItem:"Árvore",
 treePopoverMove:"Mover",
 treePopoverClose:"Fechar",
+ambientTitle:"Sons ambientes",ambientText:"Vento e água suaves. Desligado por padrão.",pondRippleLabel:"Toque no lago para ondulações",flowersTapLabel:"Flores — toque para pétalas",unlockToast:"Desbloqueado: {name} ✨",
 syncNote:"Sincronização ativada: sua fazenda fica salva na sua conta."
 
 },
@@ -1737,6 +1742,7 @@ decorPlacedToast:"Deko platziert. ✨",
 inventoryTreeItem:"Baum",
 treePopoverMove:"Versetzen",
 treePopoverClose:"Schließen",
+ambientTitle:"Umgebungsgeräusche",ambientText:"Sanfter Wind und Wasser. Standardmäßig aus.",pondRippleLabel:"Tippe auf den Teich für Wellen",flowersTapLabel:"Blumen — tippen für Blütenblätter",unlockToast:"Freigeschaltet: {name} ✨",
 syncNote:"Farm-Sync ist an: Deine Farm wird in deinem Konto gesichert."
 
 }

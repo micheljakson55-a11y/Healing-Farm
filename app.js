@@ -153,6 +153,9 @@ function defaultState() {
     decorations: { placed: [] }, // [{id, kind, slot, x, y}] placement map for decor
     setbacks: 0,
     muted: false,
+    ambientSound: false,       // optional wind/water ambience, OFF by default
+    unlocksSeen: [],           // unlock ids already toasted (no repeat toasts)
+    unlocksSeeded: false,
     reminders: false,
     notifiedFor: null,
     lastDailyNote: null,
@@ -271,6 +274,9 @@ function migrateState(old) {
   if (!Array.isArray(s.journalMilestones)) s.journalMilestones = [];
   if (!s.checkins || typeof s.checkins !== "object") s.checkins = {};
   s.sosReminder = typeof s.sosReminder === "string" ? s.sosReminder : "";
+  s.ambientSound = !!(old && old.ambientSound);
+  s.unlocksSeen = Array.isArray(old && old.unlocksSeen) ? old.unlocksSeen.filter((x) => typeof x === "string") : [];
+  s.unlocksSeeded = !!(old && old.unlocksSeeded);
   s.personalGoal = s.personalGoal || "";
   // Decorations placement map (dedupe by id and by slot).
   const placedRaw = (old && old.decorations && Array.isArray(old.decorations.placed))
@@ -409,6 +415,8 @@ function mergeFarmState(local, remote) {
     };
   });
   out.journalMilestones = [...new Set([...(b.journalMilestones || []), ...(a.journalMilestones || [])])];
+  out.unlocksSeen = [...new Set([...(b.unlocksSeen || []), ...(a.unlocksSeen || [])])];
+  out.unlocksSeeded = !!(a.unlocksSeeded || b.unlocksSeeded);
   ["farmName", "personalGoal", "sosReminder", "focus"].forEach((k) => { out[k] = a[k] || b[k] || out[k]; });
   out.focusAsked = !!(a.focusAsked || b.focusAsked);
   return out;
@@ -492,23 +500,85 @@ function stage() {
 // Deterministic pseudo-random from plot index, so trees stay put between renders.
 function seeded(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
 
-/* ---------- sound + haptics ---------- */
-function chime(notes) {
-  if (state.muted) return;
+/* ---------- sound + haptics (optional audio module) ----------
+   Rules: ambient sound is OFF by default (state.ambientSound), the
+   existing mute (state.muted) is the master switch, and the
+   AudioContext is created/resumed ONLY after an explicit user
+   gesture (pointer/key) — never on load or from a timer tick.
+   Everything is tiny Web Audio synthesis: no audio files. */
+let audioUnlocked = false;
+let ambient = { gain: null, source: null, plipTimer: null };
+function ensureAudio() {
+  if (!audioUnlocked) return null;
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === "suspended") audioCtx.resume();
-    const t0 = audioCtx.currentTime;
+    return audioCtx;
+  } catch (e) { return null; }
+}
+function unlockAudio() { audioUnlocked = true; if (state.ambientSound && !state.muted) startAmbient(); }
+document.addEventListener("pointerdown", unlockAudio, { once: true });
+document.addEventListener("keydown", unlockAudio, { once: true });
+function chime(notes) {
+  if (state.muted) return;
+  const ctx = ensureAudio(); if (!ctx) return;
+  try {
+    const t0 = ctx.currentTime;
     notes.forEach((freq, i) => {
-      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
       osc.type = "sine"; osc.frequency.value = freq;
       gain.gain.setValueAtTime(0.0001, t0 + i * 0.09);
       gain.gain.exponentialRampToValueAtTime(0.14, t0 + i * 0.09 + 0.03);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.09 + 0.55);
-      osc.connect(gain).connect(audioCtx.destination);
+      osc.connect(gain).connect(ctx.destination);
       osc.start(t0 + i * 0.09); osc.stop(t0 + i * 0.09 + 0.6);
     });
   } catch (e) { /* audio unavailable */ }
+}
+/* Soft water plip (pond tap / ambient), synthesized pitch-drop sine. */
+function waterPlip() {
+  if (state.muted || !state.ambientSound) return;
+  const ctx = ensureAudio(); if (!ctx) return;
+  try {
+    const t0 = ctx.currentTime, osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, t0);
+    osc.frequency.exponentialRampToValueAtTime(420, t0 + 0.18);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(0.05, t0 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.35);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t0); osc.stop(t0 + 0.4);
+  } catch (e) { /* ignore */ }
+}
+/* Gentle wind: looped filtered noise at very low gain + rare plips. */
+function startAmbient() {
+  if (ambient.source || state.muted || !state.ambientSound || document.hidden) return;
+  const ctx = ensureAudio(); if (!ctx) return;
+  try {
+    const len = ctx.sampleRate * 2, buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0); let last = 0;
+    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; data[i] = last * 3.2; }
+    const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true;
+    const filter = ctx.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = 420;
+    const gain = ctx.createGain(); gain.gain.value = 0.035;
+    const lfo = ctx.createOscillator(), lfoGain = ctx.createGain();
+    lfo.frequency.value = 0.07; lfoGain.gain.value = 0.015;
+    lfo.connect(lfoGain).connect(gain.gain);
+    src.connect(filter).connect(gain).connect(ctx.destination);
+    src.start(); lfo.start();
+    ambient = { gain, source: src, lfo, plipTimer: setInterval(() => { if (!document.hidden && Math.random() < 0.5) waterPlip(); }, 9000) };
+  } catch (e) { /* ignore */ }
+}
+function stopAmbient() {
+  clearInterval(ambient.plipTimer);
+  try { if (ambient.source) ambient.source.stop(); } catch (e) {}
+  try { if (ambient.lfo) ambient.lfo.stop(); } catch (e) {}
+  ambient = { gain: null, source: null, plipTimer: null };
+}
+function syncAmbient() {
+  if (state.ambientSound && !state.muted && audioUnlocked && !document.hidden) startAmbient();
+  else stopAmbient();
 }
 function buzz(ms) { if (!state.muted && navigator.vibrate) navigator.vibrate(ms); }
 
@@ -535,6 +605,83 @@ function leaves() {
   }
 }
 
+/* ---------- unlock reveal toasts ----------
+   Compact toast the first time a decoration/milestone unlocks.
+   Existing farms seed silently on first run (no toast storm). */
+function currentUnlocks() {
+  const out = [];
+  Object.keys(DECOR_UNLOCK).forEach((kind) => {
+    if (earnedTrees() >= DECOR_UNLOCK[kind])
+      out.push({ id: "decor-" + kind, label: t("decor" + kind.charAt(0).toUpperCase() + kind.slice(1)) });
+  });
+  if (typeof MILESTONES !== "undefined") MILESTONES.forEach((ms) => {
+    if (ms.test()) out.push({ id: "ms-" + ms.titleKey, label: t(ms.titleKey) });
+  });
+  return out;
+}
+function checkUnlocks() {
+  const now = currentUnlocks();
+  if (!state.unlocksSeeded) {
+    state.unlocksSeen = now.map((u) => u.id); state.unlocksSeeded = true; save(); return;
+  }
+  const fresh = now.filter((u) => !state.unlocksSeen.includes(u.id));
+  if (!fresh.length) return;
+  fresh.forEach((u) => state.unlocksSeen.push(u.id));
+  save();
+  toast("✨ " + t("unlockToast", { name: fresh[0].label }));
+  chime([783.99, 1046.5]); buzz(25);
+}
+
+/* ---------- ambient environmental life ----------
+   Subtle, GPU-friendly (transform/opacity only), staggered, and
+   paused while the tab is hidden. All of it is decorative. */
+function spawnFallingLeaf() {
+  if (REDUCED || document.hidden || state.trees.length < 1) return;
+  const layer = $("ambientLeaves"); if (!layer || layer.childElementCount > 2) return;
+  const leaf = document.createElement("span");
+  leaf.className = "ambient-leaf"; leaf.textContent = ["🍃", "🌿", "🍂"][Math.floor(Math.random() * 3)];
+  leaf.style.left = 10 + Math.random() * 80 + "%";
+  leaf.style.setProperty("--drift", (Math.random() * 70 - 35) + "px");
+  leaf.style.animationDuration = (6 + Math.random() * 4) + "s";
+  layer.appendChild(leaf);
+  setTimeout(() => leaf.remove(), 10500);
+}
+function pondRipple(manual) {
+  if (REDUCED) return;
+  const pond = $("pond"), ripples = $("pondRipples");
+  if (!pond || pond.hidden || !ripples || document.hidden) return;
+  const ns = "http://www.w3.org/2000/svg";
+  const el = document.createElementNS(ns, "ellipse");
+  el.setAttribute("cx", String(292 + Math.random() * 60));
+  el.setAttribute("cy", String(338 + Math.random() * 8));
+  el.setAttribute("rx", "6"); el.setAttribute("ry", "2");
+  el.setAttribute("class", "pond-ripple");
+  ripples.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+  if (manual) waterPlip();
+}
+function petalBurst(xPct, yPct) {
+  if (REDUCED) return;
+  const layer = $("ambientLeaves"); if (!layer) return;
+  for (let i = 0; i < 7; i++) {
+    const p = document.createElement("span");
+    p.className = "petal"; p.textContent = ["🌸", "✿", "🌼"][i % 3];
+    p.style.left = xPct + "%"; p.style.bottom = yPct + "%";
+    p.style.setProperty("--px", (Math.random() * 64 - 32) + "px");
+    p.style.setProperty("--py", (-(18 + Math.random() * 34)) + "px");
+    p.style.animationDelay = (i * 0.03) + "s";
+    layer.appendChild(p);
+    setTimeout(() => p.remove(), 1400);
+  }
+}
+function startAmbientLife() {
+  if (REDUCED) return;
+  setInterval(spawnFallingLeaf, 14000);
+  setInterval(() => pondRipple(false), 22000);
+  setTimeout(spawnFallingLeaf, 5000);
+  setTimeout(() => pondRipple(false), 9000);
+}
+
 /* ---------- SYSTEM 1: Progression Engine ----------
    Earned trees derive only from authoritative stored timestamps:
    streakStart + nextTreeAt schedule, 1 tree per 3 clean hours.
@@ -558,6 +705,7 @@ function collectEarned() {
     save();
     chime([659.25, 783.99]); buzz(40);
     toast(t("treeReadyToast", { n: num(earned) }));
+    setTimeout(checkUnlocks, 3800);
     maybeNotifyTreeReady();
     renderFarm(false); renderDashboard();
   }
@@ -725,6 +873,14 @@ function renderDecorations() {
     el.style.bottom = d.y + "%";
     el.textContent = d.kind === "flowers" ? "🌸🌼" : DECOR_ICON[d.kind];
     el.setAttribute("aria-label", t("decor" + d.kind.charAt(0).toUpperCase() + d.kind.slice(1)));
+    if (d.kind === "flowers" && placement.mode !== "edit") {
+      el.classList.add("flowers-tappable");
+      el.setAttribute("role", "button"); el.setAttribute("tabindex", "0");
+      el.setAttribute("aria-label", t("flowersTapLabel"));
+      const burst = () => { petalBurst(d.x, d.y + 4); buzz(12); };
+      el.addEventListener("click", burst);
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); burst(); } });
+    }
     if (placement.mode === "edit") {
       el.setAttribute("role", "button");
       el.setAttribute("tabindex", "0");
@@ -757,6 +913,7 @@ function plantAt(spot) {
   chime([523.25, 659.25, 783.99, 1046.5]); buzz([30, 40, 30]); leaves();
   toast("🌳 " + t(CONGRATS[earnedTrees() % CONGRATS.length]) + " " + t("plantedToast", { amount: money(balance()) }));
   maybeJournalMilestones();
+  setTimeout(checkUnlocks, 3800);
   return true;
 }
 function moveTreeTo(spot) {
@@ -971,6 +1128,7 @@ function renderFarm(justPlanted) {
   const bf = $("butterflies");
   if (bf) bf.hidden = !(n >= 3 && !night && skyClass() !== "sky-dusk" && mins < 30);
   $("pond").hidden = !(n >= DECOR_UNLOCK.pond && state.decor.pond);
+  const pondTap = $("pondTap"); if (pondTap) pondTap.hidden = $("pond").hidden;
   $("bench").hidden = true; // bench is a placed decoration now (renderDecorations)
   $("fireflies").hidden = !night;
   // Subtle companion visitor: appears for part of each hour, never a pet mechanic.
@@ -993,6 +1151,8 @@ function renderFarm(justPlanted) {
   const grassCount = Math.min(30, 4 + n * 2);
   for (let i = 0; i < grassCount; i++) {
     const g = document.createElement("span");
+    g.className = "tall-grass";
+    g.style.animationDelay = (seeded(i + 2100) * 3.5).toFixed(2) + "s";
     g.textContent = "🌾";
     g.style.left = (seeded(i + 1500) * 96) + "%";
     g.style.bottom = (seeded(i + 1700) * 22) + "%";
@@ -1016,7 +1176,8 @@ function renderFarm(justPlanted) {
     const r3 = seeded(tree.plot + 193);
     const depth = Math.min(1, Math.max(0.05, 1 - tree.y / 58)); // front = low y
     const el = document.createElement("div");
-    el.className = "farm-tree" + (justPlanted && Date.now() - tree.plantedAt < 2000 ? " grow" : "");
+    const emerging = justPlanted && Date.now() - tree.plantedAt < 2000;
+    el.className = "farm-tree" + (emerging ? " sapling-emerge" : "");
     el.style.left = tree.x + "%";
     el.style.bottom = tree.y + "%";
     el.style.zIndex = String(Math.round(depth * 100));
@@ -1026,7 +1187,9 @@ function renderFarm(justPlanted) {
     el.innerHTML = treeSVG(tree.plot, Math.round((30 + depth * 44 + r3 * 10) * stageInfo.scale), tree.species, stageInfo.name);
     // Gentle sway, staggered per tree (CSS respects reduced motion).
     const svg = el.querySelector("svg");
-    if (svg) svg.style.animationDelay = (seeded(tree.plot + 31) * 4).toFixed(2) + "s";
+    if (svg) { svg.style.animationDelay = (seeded(tree.plot + 31) * 4).toFixed(2) + "s";
+      if (stageInfo.name === "mature") svg.style.animationDuration = (6.5 + seeded(tree.plot + 77) * 3).toFixed(2) + "s"; }
+    if (emerging) { const soil = document.createElement("i"); soil.className = "soil-puff"; el.appendChild(soil); setTimeout(() => soil.remove(), 1200); }
     el.title = t("treeTapHint");
     if (placement.mode !== "edit") {
       // Tap a tree to see its story: species, growth stage, age.
@@ -1041,7 +1204,7 @@ function renderFarm(justPlanted) {
         age: ageDays < 1 ? t("treeAgeToday") : t("treeAgeDays", { n: num(ageDays) }),
       });
       el.setAttribute("aria-label", info);
-      const showInfo = () => { showTreePopover(tree, info); buzz(15); };
+      const showInfo = () => { el.classList.remove("tap-bounce"); void el.offsetWidth; el.classList.add("tap-bounce"); setTimeout(() => el.classList.remove("tap-bounce"), 700); showTreePopover(tree, info); buzz(15); };
       el.addEventListener("click", showInfo);
       el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showInfo(); } });
     }
@@ -1202,6 +1365,25 @@ function renderHud() {
   }
   const badge = $("hudInventoryBadge");
   if (badge) { badge.hidden = state.unplanted <= 0; badge.textContent = num(state.unplanted); }
+}
+
+/* Timer tick isolation: the 1s interval updates ONLY countdown /
+   progress / streak text. It never re-renders the SVG farm, trees,
+   or inventory — full renders happen on real state changes only. */
+function tickCountdown() {
+  const setText = (id, val) => { const el = $(id); if (el && el.textContent !== val) el.textContent = val; };
+  setText("streakText", fmtDuration(streakMs()));
+  const hud = $("hudStreak");
+  if (hud) { const v = t("hudStreak", { time: fmtDuration(streakMs()) }); if (hud.textContent !== v) hud.textContent = v; }
+  if (!state.onboarded || state.unplanted > 0) return;
+  const remain = state.nextTreeAt ? state.nextTreeAt - Date.now() : TREE_MS;
+  setText("countdownText", fmtCountdown(remain));
+  setText("plantNote", t("plantNoteNext", { time: fmtCountdown(remain) }));
+  const pct = Math.min(100, Math.max(0, (1 - remain / TREE_MS) * 100));
+  const fill = $("progressFill");
+  if (fill) fill.style.width = pct + "%";
+  const wrap = $("progressWrap");
+  if (wrap) wrap.setAttribute("aria-valuenow", String(Math.round(pct)));
 }
 
 /* ---------- daily check-in ----------
@@ -1525,6 +1707,7 @@ function renderProfile() {
   $("plusInterestBtn").textContent = state.plusInterest ? t("plusInterested") : t("plusInterest");
   $("plusInterestBtn").disabled = !!state.plusInterest;
   $("soundToggle").setAttribute("aria-checked", String(!state.muted));
+  const amb = $("ambientToggle"); if (amb) amb.setAttribute("aria-checked", String(!!state.ambientSound));
   $("remindToggle").setAttribute("aria-checked", String(state.reminders));
   const muteBtn = $("muteBtn");
   muteBtn.textContent = state.muted ? "🔇" : "♪";
@@ -1861,14 +2044,21 @@ function init() {
     dayRecord(today()).checkin = true; save();
     $("goalSaved").textContent = t("goalSaved"); chime([659.25]); buzz(15); renderSosAnchor();
   });
-  $("muteBtn").addEventListener("click", () => {
-    state.muted = !state.muted; save(); renderProfile();
+  const toggleMute = () => {
+    state.muted = !state.muted; save(); renderProfile(); syncAmbient();
     if (!state.muted) chime([783.99]);
+  };
+  $("muteBtn").addEventListener("click", toggleMute);
+  $("soundToggle").addEventListener("click", toggleMute);
+  const ambientToggle = $("ambientToggle");
+  if (ambientToggle) ambientToggle.addEventListener("click", () => {
+    state.ambientSound = !state.ambientSound;
+    if (state.ambientSound) state.muted = false; // explicit opt-in unmutes master
+    save(); renderProfile(); syncAmbient();
+    if (state.ambientSound) waterPlip();
   });
-  $("soundToggle").addEventListener("click", () => {
-    state.muted = !state.muted; save(); renderProfile();
-    if (!state.muted) chime([783.99]);
-  });
+  const pondTap = $("pondTap");
+  if (pondTap) pondTap.addEventListener("click", () => { pondRipple(true); buzz(10); });
   $("remindToggle").addEventListener("click", toggleReminders);
   $("farmNameSave").addEventListener("click", () => {
     state.farmName = $("farmNameInput").value.trim().slice(0, 28);
@@ -1954,11 +2144,15 @@ function init() {
   renderDistract();
   maybeDailyNote();
 
-  setInterval(() => { collectEarned(); renderDashboard(); }, 1000);
+  setInterval(() => { if (collectEarned() === 0) tickCountdown(); }, 1000);
   setInterval(() => { maybeNotifyTreeReady(); maybeDailyNote(); }, 60000);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) { checkinDraft = { mood: null, note: null }; collectEarned(); renderAll(false); maybeNotifyTreeReady(); }
+    // Pause all ambient animation + sound while hidden; resume clean.
+    document.body.classList.toggle("anim-paused", document.hidden);
+    if (document.hidden) stopAmbient();
+    else { syncAmbient(); checkinDraft = { mood: null, note: null }; collectEarned(); renderAll(false); maybeNotifyTreeReady(); }
   });
+  startAmbientLife();
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch(() => { /* offline support optional */ });

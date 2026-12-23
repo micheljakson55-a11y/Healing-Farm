@@ -126,6 +126,7 @@
                 </g>
                 <g id="pond" hidden>
                   <ellipse cx="322" cy="342" rx="62" ry="17" fill="url(#pondWater)"/>
+                  <g id="pondRipples" fill="none" stroke="#E8E9D5" stroke-width="1.6"></g>
                   <ellipse cx="304" cy="337" rx="30" ry="6" fill="#E8E9D5" opacity=".55"/>
                   <g fill="#CFC8B4"><ellipse cx="262" cy="348" rx="9" ry="5"/><ellipse cx="284" cy="355" rx="7" ry="4"/><ellipse cx="366" cy="352" rx="10" ry="5"/><ellipse cx="346" cy="332" rx="7" ry="4"/></g>
                 </g>
@@ -142,9 +143,9 @@
                   <ellipse cx="105" cy="396" rx="104" ry="17"/><ellipse cx="298" cy="396" rx="104" ry="17"/>
                 </g>
                 <g opacity=".8">
-                  <use href="#grassTuft" transform="translate(26 318)"/><use href="#grassTuft" transform="translate(196 306) scale(.8)"/>
-                  <use href="#grassTuft" transform="translate(376 322)"/><use href="#grassTuft" transform="translate(48 386) scale(1.15)"/>
-                  <use href="#grassTuft" transform="translate(204 404)"/><use href="#grassTuft" transform="translate(368 392) scale(1.1)"/>
+                  <use class="grass-tuft-sway" href="#grassTuft" transform="translate(26 318)"/><use class="grass-tuft-sway" href="#grassTuft" transform="translate(196 306) scale(.8)"/>
+                  <use class="grass-tuft-sway" href="#grassTuft" transform="translate(376 322)"/><use class="grass-tuft-sway" href="#grassTuft" transform="translate(48 386) scale(1.15)"/>
+                  <use class="grass-tuft-sway" href="#grassTuft" transform="translate(204 404)"/><use class="grass-tuft-sway" href="#grassTuft" transform="translate(368 392) scale(1.1)"/>
                 </g>
                 <use href="#fenceRun" transform="translate(-8 438) scale(1.15)"/>
                 <use href="#fenceRun" transform="translate(338 438) scale(1.15)"/>
@@ -156,7 +157,9 @@
 
             <div class="stones" id="stones" aria-hidden="true"></div>
             <div class="grass" id="grass" aria-hidden="true"></div>
-            <div class="butterflies" id="butterflies" aria-hidden="true" hidden><span>🦋</span><span>🦋</span><span>🦋</span></div>
+            <div class="butterflies" id="butterflies" aria-hidden="true" hidden><span>🦋</span><span>🦋</span></div>
+            <div class="ambient-leaves" id="ambientLeaves" aria-hidden="true"></div>
+            <button class="pond-tap" id="pondTap" type="button" data-i18n-aria="pondRippleLabel" aria-label="Tap the pond for ripples" hidden></button>
             <div class="bench" id="bench" aria-hidden="true" hidden>🪑</div>
             <div class="companion" id="companion" aria-hidden="true" hidden>🦊</div>
             <div class="fireflies" id="fireflies" aria-hidden="true" hidden></div>
@@ -565,6 +568,10 @@
           <div class="setting-row">
             <div><strong data-i18n="soundTitle">Sound &amp; haptics</strong><p data-i18n="soundText">Gentle chimes when you plant.</p></div>
             <button class="switch" id="soundToggle" type="button" role="switch" aria-checked="true" data-i18n-aria="soundTitle" aria-label="Sound and haptics"><span></span></button>
+          </div>
+          <div class="setting-row">
+            <div><strong data-i18n="ambientTitle">Ambient sounds</strong><p data-i18n="ambientText">Soft wind and water. Off by default.</p></div>
+            <button class="switch" id="ambientToggle" type="button" role="switch" aria-checked="false" data-i18n-aria="ambientTitle" aria-label="Ambient sounds"><span></span></button>
           </div>
           <div class="setting-row">
             <div><strong data-i18n="remindersTitle">Reminders</strong><p data-i18n="remindersText">A nudge when a tree is ready. Works best installed.</p></div>

@@ -481,3 +481,50 @@ html[dir="rtl"] .tree-popover{padding:12px 14px 12px 40px}
 @media (prefers-reduced-motion:reduce){
   .inventory-item,.farm-decor,.tree-popover{transition:none;animation:none}
 }
+
+/* ===== Final polish: ambient life, tactile feedback, a11y/perf =====
+   Transform/opacity only (GPU-friendly). Everything pauses while the
+   tab is hidden (body.anim-paused) and under prefers-reduced-motion. */
+body.anim-paused .farm-scene *,body.anim-paused .leaf{animation-play-state:paused!important}
+/* Breeze: tall grass + SVG tufts sway, staggered via inline delays. */
+.tall-grass{display:inline-block;transform-origin:50% 100%;animation:grassSway 3.8s ease-in-out infinite alternate}
+@keyframes grassSway{from{transform:rotate(-4deg)}to{transform:rotate(4deg)}}
+.grass-tuft-sway{transform-box:fill-box;transform-origin:50% 100%;animation:grassSway 4.6s ease-in-out infinite alternate}
+.grass-tuft-sway:nth-of-type(2n){animation-delay:1.3s}
+.grass-tuft-sway:nth-of-type(3n){animation-delay:2.6s}
+/* Mature trees sway a touch deeper than young ones. */
+.farm-tree.tree-mature svg{animation-name:treeSwayDeep}
+@keyframes treeSwayDeep{from{transform:rotate(-1.7deg)}to{transform:rotate(1.7deg)}}
+/* Occasional falling leaves inside the scene. */
+.ambient-leaves{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:11}
+.ambient-leaf{position:absolute;top:-24px;font-size:16px;opacity:0;animation:ambientFall linear forwards}
+@keyframes ambientFall{0%{opacity:0;transform:translate(0,0) rotate(0)}12%{opacity:.9}100%{opacity:0;transform:translate(var(--drift,20px),300px) rotate(260deg)}}
+/* Pond ripples (SVG ellipses spawned by pondRipple()). */
+.pond-ripple{opacity:.85;transform-box:fill-box;transform-origin:center;animation:rippleOut 2.5s ease-out forwards}
+@keyframes rippleOut{to{transform:scale(4.2,3.2);opacity:0}}
+.pond-tap{position:absolute;inset-inline-end:2%;bottom:15%;width:34%;height:12%;min-height:48px;
+  background:transparent;border:0;z-index:9;cursor:pointer;border-radius:50%}
+.pond-tap[hidden]{display:none}
+/* Tactile: tree tap bounce, sapling emergence + soil response. */
+.farm-tree.tap-bounce{animation:tapBounce .65s cubic-bezier(.2,1.6,.4,1)}
+@keyframes tapBounce{0%{transform:translate(-50%,-100%) scale(1)}35%{transform:translate(-50%,-100%) scale(1.07) rotate(1.6deg)}65%{transform:translate(-50%,-100%) scale(.98) rotate(-1deg)}100%{transform:translate(-50%,-100%) scale(1)}}
+.farm-tree.sapling-emerge{animation:saplingEmerge 1.15s cubic-bezier(.16,1,.3,1)}
+@keyframes saplingEmerge{0%{transform:translate(-50%,-100%) scale(.05) translateY(14px);opacity:0}45%{opacity:1}70%{transform:translate(-50%,-100%) scale(1.12)}100%{transform:translate(-50%,-100%) scale(1)}}
+.soil-puff{position:absolute;left:50%;bottom:-4px;width:44px;height:14px;border-radius:50%;
+  background:radial-gradient(ellipse,rgba(183,124,101,.75),transparent 70%);
+  transform:translateX(-50%);animation:soilPuff 1.1s ease-out forwards;pointer-events:none}
+@keyframes soilPuff{0%{transform:translateX(-50%) scale(.4);opacity:.9}100%{transform:translateX(-50%) scale(1.7);opacity:0}}
+/* Flower petal burst. */
+.farm-decor.flowers-tappable{pointer-events:auto;cursor:pointer}
+.petal{position:absolute;font-size:14px;opacity:0;animation:petalBurst 1.25s ease-out forwards}
+@keyframes petalBurst{0%{opacity:0;transform:translate(0,0) scale(.6)}25%{opacity:1}100%{opacity:0;transform:translate(var(--px,0),var(--py,-30px)) rotate(140deg) scale(1.05)}}
+/* Clear keyboard focus everywhere interactive. */
+:focus-visible{outline:3px solid #B77C65;outline-offset:2px;border-radius:6px}
+.plant-spot:focus-visible,.hud-btn:focus-visible,.hud-icon-btn:focus-visible{outline-offset:3px}
+.farm-tree:focus-visible,.farm-decor:focus-visible{outline:3px solid #B77C65;outline-offset:4px}
+@media (prefers-reduced-motion:reduce){
+  .tall-grass,.grass-tuft-sway,.farm-tree svg,.butterflies span,.ambient-leaf,
+  .pond-ripple,.farm-tree.tap-bounce,.farm-tree.sapling-emerge,.soil-puff,.petal,
+  .birds,.companion,.fireflies span{animation:none!important}
+  .ambient-leaf,.petal,.pond-ripple{display:none}
+}
