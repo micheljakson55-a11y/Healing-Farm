@@ -1,7 +1,7 @@
 {
   "name": "Healing Farm",
   "short_name": "Healing Farm",
-  "description": "Grow a peaceful farm through consistency. One tree every 3 clean hours, worth $0.05 virtual. Setbacks never erase your forest.",
+  "description": "Grow a peaceful farm through consistency. One tree every 3 clean hours, worth $0.03 virtual. Setbacks never erase your forest.",
   "lang": "en",
   "start_url": "./index.html",
   "scope": "./",

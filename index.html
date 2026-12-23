@@ -64,7 +64,13 @@
                foreground meadow + 10 planting beds → trees → spots →
                grain texture → HUD. Planting logic lives in app.js;
                this markup is purely the visual foundation. -->
-          <div class="farm-scene sky-day" id="farmScene">
+          <div class="farm-scene sky-day" id="farmScene" tabindex="0" data-i18n-aria="cameraLabel" aria-label="Farm view. Drag to look around, pinch or use plus and minus to zoom, zero to reset.">
+            <!-- Camera world: everything spatial lives in .farm-world
+                 (160% x 160% of the scene) and pans/zooms as one.
+                 HUD, popover and camera controls stay outside it.
+                 dir=ltr: the scene is never mirrored in RTL. -->
+            <div class="farm-world" id="farmWorld" dir="ltr">
+            <div class="clouds" aria-hidden="true"><span class="cloud cloud-1"></span><span class="cloud cloud-2"></span><span class="cloud cloud-3"></span></div>
             <div class="stars" id="stars" aria-hidden="true"></div>
             <div class="sun-moon" id="sunMoon" aria-hidden="true"></div>
             <div class="birds" id="birds" aria-hidden="true" hidden><span>⌒</span><span>⌒</span><span>⌒</span></div>
@@ -129,6 +135,8 @@
                   <g id="pondRipples" fill="none" stroke="#E8E9D5" stroke-width="1.6"></g>
                   <ellipse cx="304" cy="337" rx="30" ry="6" fill="#E8E9D5" opacity=".55"/>
                   <g fill="#CFC8B4"><ellipse cx="262" cy="348" rx="9" ry="5"/><ellipse cx="284" cy="355" rx="7" ry="4"/><ellipse cx="366" cy="352" rx="10" ry="5"/><ellipse cx="346" cy="332" rx="7" ry="4"/></g>
+                  <g class="pond-lilies"><ellipse cx="300" cy="346" rx="11" ry="4" fill="#78966C"/><ellipse cx="340" cy="350" rx="9" ry="3.5" fill="#93B184"/><circle cx="300" cy="343" r="3" fill="#F0C9D4"/><circle cx="340" cy="347" r="2.4" fill="#FFF3F6"/></g>
+                  <g class="pond-reeds" stroke="#5D8260" stroke-width="2.4" stroke-linecap="round" fill="none"><path d="M258 350 Q254 332 250 326"/><path d="M264 352 Q264 334 268 328"/><path d="M382 348 Q386 332 390 326"/></g>
                 </g>
               </g>
 
@@ -151,6 +159,21 @@
                 <use href="#fenceRun" transform="translate(338 438) scale(1.15)"/>
               </g>
 
+              <!-- LIVING DETAILS: bushes, mushrooms, rocks, flower clusters.
+                   Static SVG (persistent ambient layer — renderFarm
+                   never rebuilds it); sway is CSS transform-only. -->
+              <g class="living-details">
+                <g class="bush" fill="#6D9A72"><circle cx="140" cy="282" r="13"/><circle cx="156" cy="276" r="16"/><circle cx="172" cy="283" r="12"/><circle cx="150" cy="270" r="3" fill="#E8B7C3"/><circle cx="164" cy="278" r="2.6" fill="#F6DBE2"/></g>
+                <g class="bush" fill="#5D8260"><circle cx="238" cy="296" r="11"/><circle cx="252" cy="290" r="14"/><circle cx="266" cy="297" r="10"/></g>
+                <g class="bush" fill="#78966C"><circle cx="24" cy="336" r="12"/><circle cx="40" cy="330" r="15"/><circle cx="56" cy="337" r="11"/><circle cx="36" cy="324" r="2.8" fill="#FFE9A3"/></g>
+                <g class="bush" fill="#6D9A72"><circle cx="352" cy="300" r="10"/><circle cx="365" cy="295" r="13"/><circle cx="378" cy="301" r="9"/></g>
+                <g class="mushrooms"><g transform="translate(88 372)"><rect x="-2.5" y="-7" width="5" height="8" rx="2" fill="#F1E3C9"/><path d="M-9 -6 Q0 -17 9 -6 Z" fill="#B77C65"/><circle cx="-3" cy="-10" r="1.6" fill="#FFF3F6"/><circle cx="3.5" cy="-8.5" r="1.3" fill="#FFF3F6"/></g><g transform="translate(104 378) scale(.7)"><rect x="-2.5" y="-7" width="5" height="8" rx="2" fill="#F1E3C9"/><path d="M-9 -6 Q0 -17 9 -6 Z" fill="#C99A63"/></g><g transform="translate(330 388)"><rect x="-2.5" y="-7" width="5" height="8" rx="2" fill="#F1E3C9"/><path d="M-9 -6 Q0 -17 9 -6 Z" fill="#B77C65"/><circle cx="0" cy="-11" r="1.6" fill="#FFF3F6"/></g></g>
+                <g class="rocks" fill="#CFC8B4"><ellipse cx="196" cy="356" rx="12" ry="6"/><ellipse cx="210" cy="360" rx="8" ry="4.5" fill="#B8AF97"/><ellipse cx="70" cy="404" rx="13" ry="6.5"/><ellipse cx="300" cy="416" rx="11" ry="5.5" fill="#B8AF97"/></g>
+                <g class="flower-cluster flower-sway"><g transform="translate(120 402)"><circle cx="0" cy="-6" r="4" fill="#F0C9D4"/><circle cx="-6" cy="0" r="4" fill="#F6DBE2"/><circle cx="6" cy="0" r="4" fill="#F0C9D4"/><circle cx="0" cy="0" r="3" fill="#FFE9A3"/></g><g transform="translate(142 410) scale(.8)"><circle cx="0" cy="-6" r="4" fill="#FFF3F6"/><circle cx="-6" cy="0" r="4" fill="#F0C9D4"/><circle cx="6" cy="0" r="4" fill="#FFF3F6"/><circle cx="0" cy="0" r="3" fill="#E8CFA3"/></g></g>
+                <g class="flower-cluster flower-sway"><g transform="translate(262 330) scale(.85)"><circle cx="0" cy="-6" r="4" fill="#FFE9A3"/><circle cx="-6" cy="0" r="4" fill="#FFF6DF"/><circle cx="6" cy="0" r="4" fill="#FFE9A3"/><circle cx="0" cy="0" r="3" fill="#C99A63"/></g><g transform="translate(48 288) scale(.75)"><circle cx="0" cy="-6" r="4" fill="#F0C9D4"/><circle cx="-6" cy="0" r="4" fill="#FFF3F6"/><circle cx="6" cy="0" r="4" fill="#F0C9D4"/><circle cx="0" cy="0" r="3" fill="#FFE9A3"/></g></g>
+                <g opacity=".85"><use class="grass-tuft-sway" href="#grassTuft" transform="translate(160 340) scale(.9)"/><use class="grass-tuft-sway" href="#grassTuft" transform="translate(286 372)"/><use class="grass-tuft-sway" href="#grassTuft" transform="translate(96 428) scale(1.1)"/><use class="grass-tuft-sway" href="#grassTuft" transform="translate(240 424) scale(.95)"/></g>
+              </g>
+
               <!-- soft paper-like grain over the whole scene -->
               <rect class="meadow-grain" width="400" height="440" filter="url(#meadowGrain)" opacity=".05"/>
             </svg>
@@ -161,12 +184,19 @@
             <div class="ambient-leaves" id="ambientLeaves" aria-hidden="true"></div>
             <button class="pond-tap" id="pondTap" type="button" data-i18n-aria="pondRippleLabel" aria-label="Tap the pond for ripples" hidden></button>
             <div class="bench" id="bench" aria-hidden="true" hidden>🪑</div>
-            <div class="companion" id="companion" aria-hidden="true" hidden>🦊</div>
+            <div class="wildlife" id="wildlife">
+              <button class="wildlife-btn wildlife-rabbit" id="wildlifeRabbit" type="button" data-i18n-aria="wildlifeRabbit" aria-label="Rabbit — tap to say hello"><span aria-hidden="true">🐰</span></button>
+              <button class="wildlife-btn wildlife-birds" id="wildlifeBirds" type="button" data-i18n-aria="wildlifeBirds" aria-label="Birds — tap to listen" hidden><span aria-hidden="true">🐦</span></button>
+              <button class="wildlife-btn wildlife-butterflies" id="wildlifeButterflies" type="button" data-i18n-aria="wildlifeButterflies" aria-label="Butterflies — tap to watch them flutter" hidden><span aria-hidden="true">🦋</span></button>
+              <button class="wildlife-btn wildlife-fox" id="wildlifeFox" type="button" data-i18n-aria="wildlifeFox" aria-label="Fox — tap to say hello" hidden><span aria-hidden="true">🦊</span></button>
+            </div>
             <div class="fireflies" id="fireflies" aria-hidden="true" hidden></div>
-            <div class="tree-field" id="treeField" role="img" aria-label="Your farm landscape"></div>
+            <div class="tree-field" id="treeField" role="group" aria-label="Your farm landscape"></div>
             <div class="decor-field" id="decorField"></div>
             <div class="spot-field" id="spotField" hidden></div>
             <div class="spot-field decor-spot-field" id="decorSpotField" hidden></div>
+            <div class="flowers" id="flowers" aria-hidden="true" hidden></div>
+            </div><!-- /.farm-world -->
             <div class="tree-popover" id="treePopover" role="status" aria-live="polite" hidden>
               <p id="treePopoverText"></p>
               <div class="tree-popover-actions" id="treePopoverActions" hidden>
@@ -175,7 +205,11 @@
               </div>
               <button class="tree-popover-close" id="treePopoverClose" type="button" data-i18n-aria="treePopoverClose" aria-label="Close">✕</button>
             </div>
-            <div class="flowers" id="flowers" aria-hidden="true" hidden></div>
+            <div class="camera-controls" role="group" data-i18n-aria="cameraLabel" aria-label="Farm view controls">
+              <button class="camera-btn" id="cameraZoomIn" type="button" data-i18n-aria="cameraZoomIn" aria-label="Zoom in">+</button>
+              <button class="camera-btn" id="cameraZoomOut" type="button" data-i18n-aria="cameraZoomOut" aria-label="Zoom out">−</button>
+              <button class="camera-btn" id="cameraReset" type="button" data-i18n-aria="cameraReset" aria-label="Reset farm view">⟲</button>
+            </div>
 
             <!-- HUD top bar: identity + tree count + streak + settings -->
             <div class="farm-overlay hud-top">
@@ -667,10 +701,10 @@
       <div class="modal-emoji" aria-hidden="true">🌱</div>
       <p class="eyebrow" data-i18n="welcomeEyebrow">Welcome</p>
       <h2 id="welcomeTitle" data-i18n="welcomeTitle">Welcome to Healing Farm</h2>
-      <p data-i18n="welcomeText">Grow a peaceful farm through consistency.</p>
+      <p data-i18n="welcomeText">Grow a peaceful farm through consistency. Every 3 clean hours earns one tree worth $0.03 virtual.</p>
       <ul class="welcome-how">
         <li data-i18n="welcomeHow1">🌳 Every 3 clean hours earns one tree to plant.</li>
-        <li data-i18n="welcomeHow2">💚 Each tree adds $0.05 virtual — a symbol of progress, not real money.</li>
+        <li data-i18n="welcomeHow2">💚 Each tree adds $0.03 virtual reward accounting — a symbol of progress, not real money or a guaranteed payout.</li>
         <li data-i18n="welcomeHow3">🌱 Recovery, personal growth, or both — setbacks never erase your forest.</li>
       </ul>
       <p><strong data-i18n="focusAskTitle">What brings you to Healing Farm?</strong></p>

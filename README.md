@@ -8,11 +8,16 @@ Live: https://healingfarm.pages.dev
 
 - **1 tree every 3 clean hours**, timestamp-based — closing the app never
   loses progress; earned trees wait until you plant them.
-- **$0.05 virtual per tree**, **$5 intended future threshold**. Virtual
-  means a symbol of progress, *not real money and not a guaranteed
-  payout*. Rewards cannot currently be withdrawn; that only changes if
-  genuine, funded payment infrastructure is built. Keep this transparent
-  everywhere the balance appears.
+- **$0.03 virtual reward accounting per tree** (integer cents
+  internally: `TREE_VALUE_CENTS = 3`, `THRESHOLD_CENTS = 500`; balance
+  is derived from earned trees, never stored), **$5 intended future
+  threshold — 167 trees = $5.01**. Virtual means a symbol of progress,
+  *not real money and not a guaranteed payout*. Rewards are **not
+  withdrawable** until a funded reward pool, server-side accounting,
+  payment, fraud checks and legal review exist. Keep this transparent
+  everywhere the balance appears. Existing balances recalculate at the
+  $0.03 rate (the balance note in the app says so). Threshold progress
+  caps at 99% until the threshold is actually reached.
 - **Setbacks reset only the current streak.** Trees, balance, journal,
   check-ins and history are always preserved. Never shame the user.
 - Daily check-in ("How's your day growing?" — mood + optional note),
@@ -158,15 +163,38 @@ create policy "own farm snapshot update" on public.farm_snapshots
 Note: anonymous guests technically could write a snapshot row under
 these policies, but the client only syncs permanent email accounts.
 
-## Main Meadow farm canvas
+## Main Meadow farm canvas, expanded world & camera (Stage 1)
 The farm scene in `index.html` is one layered inline SVG
 (background hills → midground cottage/fences/pond/path → foreground
-meadow with 10 planting beds → grain texture), with dynamic layers
-(trees, planting spots, ambient life) and a minimal HUD overlay
-(top: tree count/streak/settings; bottom: Plant/Edit/Inventory)
-styled at the end of `styles.css`. HUD buttons delegate to the
-existing actions in `app.js` (`renderHud` syncs their state);
-planting/move/inventory logic and balance semantics are unchanged.
+meadow with planting beds, bushes/mushrooms/rocks/flower clusters →
+grain texture), with dynamic layers (trees, planting spots,
+decorations) and a minimal HUD overlay (top: tree count/streak/
+settings; bottom: Plant/Edit/Inventory) styled at the end of
+`styles.css`. HUD buttons delegate to the existing actions in
+`app.js` (`renderHud` syncs their state).
+
+**Capacity:** 168 planting spots (14 × 12 grid), so the full
+167-tree path to the $5 threshold can actually be planted. Spots live
+in `.farm-world`, a 160% × 160% spatial layer inside the scene with a
+pan/pinch-zoom camera (drag after an 8px threshold with click
+suppression so clean taps still plant, pinch/buttons/keyboard
+`+`/`-`/`0` zoom clamped 1–2.5, pan clamped, reset-view button, no
+inertia and no animated reset under `prefers-reduced-motion`). The
+camera transform lives only on `.farm-world`; HUD, tree/decoration
+popover and camera controls stay outside it, and the world is
+`dir=ltr` so Arabic RTL never mirrors the scene. Legacy trees are
+remapped to the nearest spot in migration (position kept). Every
+planted tree renders; only the most recent 60 sway (animation cap),
+and the inventory list paginates 24 at a time.
+
+**Living farm:** drifting clouds, SVG bushes/mushrooms/rocks/flower
+clusters, animated pond (shimmer, lilies, reeds, ripples), swaying
+grass/flowers, and tappable wildlife — rabbit, birds, butterflies,
+fox — with hop/flutter reactions. Wildlife is disabled and
+deprioritized during plant/edit/decor placement so it can never
+steal a placement tap. Clouds/SVG details/wildlife are a persistent
+ambient layer that `renderFarm` does not rebuild. Decorations
+(including the pond) open an inspect popover outside edit mode.
 
 ## State schema v2 & migration (Stage 2)
 

@@ -528,3 +528,95 @@ body.anim-paused .farm-scene *,body.anim-paused .leaf{animation-play-state:pause
   .birds,.companion,.fireflies span{animation:none!important}
   .ambient-leaf,.petal,.pond-ripple{display:none}
 }
+
+/* ===== Stage 1: expanded pan/zoom world, living farm, wildlife =====
+   .farm-world is 160% x 160% of the scene and holds every spatial
+   layer; the camera transform lives only on it (app.js), so HUD,
+   popover and camera controls outside it never move, and renderFarm
+   can never wipe the camera. The world is direction:ltr — RTL
+   translates the HUD, it never mirrors the scene. */
+.farm-scene{touch-action:none;cursor:grab}
+.farm-scene:active{cursor:grabbing}
+.farm-scene:focus-visible{outline:3px solid #B77C65;outline-offset:-3px}
+.farm-world{position:absolute;left:0;top:0;width:160%;height:160%;
+  transform-origin:0 0;direction:ltr;will-change:transform}
+/* Spatial layer geometry inside the larger world. Fields sit 96px
+   (world units) above the world bottom so front rows clear the HUD
+   when panned fully down; 66% height spreads the 12 spot rows. */
+.tree-field,.spot-field,.decor-field{inset:auto 0 96px 0;height:66%}
+.stones,.grass{bottom:96px;height:50%}
+.flowers{bottom:100px}
+.pond-tap{left:64%;right:auto;inset-inline-end:auto;bottom:15%;width:32%;height:11%}
+.bench{bottom:20%}
+.butterflies span:nth-child(1){left:20%;bottom:44%}
+.butterflies span:nth-child(2){left:56%;bottom:52%}
+.sun-moon{top:17%;inset-inline-end:7%}
+.sky-dawn .sun-moon,.sky-dusk .sun-moon{top:23%}
+.birds{top:24%;inset-inline-start:10%}
+/* Planting spots: full 48px touch targets (they scale with zoom). */
+.plant-spot{width:48px;height:48px;font-size:18px}
+/* Older trees in a full forest: no sway, no drop-shadow (perf cap). */
+.farm-tree.tree-still{filter:none}
+.farm-tree.tree-still svg{animation:none}
+/* Drifting clouds (persistent ambient layer, transform-only). */
+.clouds{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+.cloud{position:absolute;width:130px;height:38px;border-radius:999px;opacity:.85;
+  background:
+    radial-gradient(ellipse 52px 26px at 34% 62%,rgba(255,253,246,.95) 60%,transparent 72%),
+    radial-gradient(ellipse 64px 32px at 62% 46%,rgba(255,253,246,.9) 60%,transparent 72%),
+    radial-gradient(ellipse 44px 22px at 84% 64%,rgba(255,253,246,.85) 60%,transparent 72%);
+  animation:cloudDrift 46s ease-in-out infinite alternate}
+.cloud-1{top:7%;left:4%}
+.cloud-2{top:13%;left:44%;width:170px;animation-duration:64s;animation-delay:-18s;opacity:.7}
+.cloud-3{top:20%;left:72%;width:104px;animation-duration:38s;animation-delay:-9s;opacity:.75}
+@keyframes cloudDrift{from{transform:translateX(-36px)}to{transform:translateX(58px)}}
+.sky-night .cloud{opacity:.22}
+.sky-dawn .cloud,.sky-dusk .cloud{opacity:.65}
+/* Wildlife: 48px tap targets with gentle idle motion + tap reaction.
+   Disabled/deprioritized in plant/edit/decor modes (app.js). */
+.wildlife{position:absolute;inset:0;z-index:10;pointer-events:none}
+.wildlife-btn{position:absolute;width:48px;height:48px;border:0;border-radius:50%;
+  background:transparent;padding:0;display:grid;place-items:center;
+  font-size:30px;line-height:1;pointer-events:auto;cursor:pointer;
+  filter:drop-shadow(0 3px 3px rgba(53,75,58,.3))}
+.wildlife-btn[hidden]{display:none}
+.wildlife-btn span{display:block}
+.wildlife-rabbit{left:6%;bottom:26%}
+.wildlife-rabbit span{animation:companionBob 2.8s ease-in-out infinite}
+.wildlife-birds{left:60%;top:25%}
+.wildlife-birds span{animation:flutter 7s ease-in-out infinite}
+.wildlife-butterflies{left:36%;bottom:46%}
+.wildlife-butterflies span{animation:flutter 9s ease-in-out infinite}
+.wildlife-fox{left:79%;bottom:30%}
+.wildlife-fox span{animation:companionBob 3.4s ease-in-out infinite}
+.wildlife-btn.is-deprioritized{opacity:.3;pointer-events:none}
+.wildlife-btn:disabled{cursor:default}
+.wildlife-btn.wildlife-react span{animation:wildlifeReact .85s cubic-bezier(.2,1.6,.4,1)}
+@keyframes wildlifeReact{0%{transform:translateY(0) scale(1)}35%{transform:translateY(-16px) scale(1.18) rotate(-7deg)}65%{transform:translateY(0) scale(.96) rotate(5deg)}100%{transform:translateY(0) scale(1)}}
+/* Decoration inspect targets. */
+.farm-decor.decor-tappable{pointer-events:auto;cursor:pointer}
+.farm-decor.decor-tappable:hover,.farm-decor.decor-tappable:focus-visible{filter:drop-shadow(0 0 7px rgba(183,124,101,.9));outline:none}
+/* Living SVG details sway (transform-only, fill-box origins). */
+.flower-sway,.pond-reeds,.pond-lilies{transform-box:fill-box;transform-origin:50% 100%;animation:grassSway 5.2s ease-in-out infinite alternate}
+.pond-lilies{animation-duration:6.4s}
+#pond>ellipse:first-of-type{transform-box:fill-box;transform-origin:center;animation:pondShimmer 5s ease-in-out infinite alternate}
+@keyframes pondShimmer{from{opacity:.88;transform:scale(1)}to{opacity:1;transform:scale(1.015,1.06)}}
+/* Falling leaves travel the taller world. */
+@keyframes ambientFall{0%{opacity:0;transform:translate(0,0) rotate(0)}12%{opacity:.9}100%{opacity:0;transform:translate(var(--drift,20px),560px) rotate(260deg)}}
+/* Camera controls + popover (HUD layer, outside the world). */
+.camera-controls{position:absolute;inset-inline-end:12px;bottom:92px;z-index:13;display:grid;gap:8px}
+.camera-btn{width:48px;height:48px;border-radius:50%;border:1px solid var(--line);
+  background:rgba(255,253,246,.94);color:var(--forest);font-size:21px;font-weight:700;
+  display:grid;place-items:center;box-shadow:0 4px 12px rgba(53,75,58,.18);padding:0}
+.camera-btn:disabled{opacity:.4;cursor:not-allowed}
+.tree-popover{left:50%;top:40%;transform:translate(-50%,-100%)}
+.tree-popover.popover-below{transform:translate(-50%,0)}
+.inventory-more{border-style:dashed;background:transparent}
+@media (prefers-reduced-motion:reduce){
+  .cloud,.wildlife-btn span,.flower-sway,.pond-reeds,.pond-lilies,
+  #pond>ellipse:first-of-type{animation:none!important}
+  .camera-btn{transition:none}
+}
+
+/* Pulse cap: 168 glowing spots must not all animate box-shadow. */
+.spot-field.spots-many .plant-spot{animation:none}

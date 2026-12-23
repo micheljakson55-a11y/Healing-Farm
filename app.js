@@ -12,9 +12,14 @@
    DATA: everything lives in localStorage under "healingFarmV1" on the
    user's device only. No accounts, no server, nothing sent anywhere.
    CORE MECHANIC: 1 tree per 3 clean hours (timestamp-based, so closing
-   the app never loses progress), $0.05 VIRTUAL per tree, $5 intended
-   future threshold. Virtual means: a symbol of progress, not real money
-   and not a guaranteed payout, until real payment infrastructure exists.
+   the app never loses progress), $0.03 VIRTUAL reward accounting per
+   tree (integer cents internally: TREE_VALUE_CENTS=3), $5 intended
+   future threshold (167 trees = $5.01). Virtual means: a symbol of
+   progress, not real money and not a guaranteed payout. It is not
+   withdrawable until a funded reward pool, server-side accounting,
+   payment, fraud checks and legal review exist. Existing balances are
+   recalculated at the $0.03 rate (balance is derived from earned trees,
+   never stored).
    SETBACKS reset only the current streak. Trees, balance, journal and
    history are always preserved — that is the heart of the product.
    PLACEMENT vs PROGRESS: a tree is EARNED by time into the inventory
@@ -47,8 +52,12 @@ const DONATION_URL = "https://ko-fi.com/healingfarm";
 const $ = (id) => document.getElementById(id);
 const HOUR = 3600 * 1000;
 const TREE_MS = 3 * HOUR;            // one tree every 3 clean hours
-const TREE_VALUE = 0.05;             // $0.05 virtual per planted tree
-const THRESHOLD = 5.00;              // intended future withdrawal threshold
+const TREE_VALUE_CENTS = 3;          // $0.03 virtual reward accounting per earned tree
+const THRESHOLD_CENTS = 500;         // $5.00 intended future threshold (167 trees = $5.01)
+const TREE_VALUE = TREE_VALUE_CENTS / 100; // derived, for display compat only
+const THRESHOLD = THRESHOLD_CENTS / 100;   // derived, for display compat only
+function isFiniteNum(v) { return typeof v === "number" && Number.isFinite(v); }
+function clampNum(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
 /* Rewarded ads are NOT implemented. This flag + stub only mark where a
    future, optional "watch an ad to protect streak progress" feature
    would hook in. It is never called and there is no button for it, so
@@ -80,7 +89,8 @@ function t(key, vars) {
   if (vars) for (const k in vars) str = str.split("{"+k+"}").join(String(vars[k]));
   return str;
 }
-function num(n) { try { return new Intl.NumberFormat(lang).format(n); } catch(e){ return String(n); } }
+function localeTag() { return lang === "ar" ? "ar-EG" : lang; } // Arabic-Indic digits (٠٫٠٣)
+function num(n) { try { return new Intl.NumberFormat(localeTag()).format(n); } catch(e){ return String(n); } }
 function ensureLangOptions() {
   const sel = document.getElementById("langSelect");
   if (!sel) return;
@@ -103,7 +113,7 @@ function applyI18n() {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   ensureLangOptions();
-  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.getAttribute("data-i18n")); });
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.getAttribute("data-i18n"), { amount: moneyCents(TREE_VALUE_CENTS), threshold: moneyCents(THRESHOLD_CENTS) }); });
   document.querySelectorAll("[data-i18n-aria]").forEach(el => { el.setAttribute("aria-label", t(el.getAttribute("data-i18n-aria"))); });
   document.querySelectorAll("[data-i18n-placeholder]").forEach(el => { el.setAttribute("placeholder", t(el.getAttribute("data-i18n-placeholder"))); });
 }
@@ -140,6 +150,23 @@ const DECOR_SLOTS = [
 const DECOR_DEFAULT_SLOT = { flowers: 0, bench: 2, pond: 8, lanterns: 1, stones: 3 };
 const SCHEMA_VERSION = 2;
 const VARIETY_UNLOCK = { oak: 0, pine: 5, blossom: 25 };
+/* Planting capacity: 14 x 12 = 168 spots, so the full 167-tree path to
+   the $5 threshold (167 x $0.03 = $5.01) can actually be planted, with
+   one spare. Spots live in the expanded .farm-world (160% x 160% of the
+   scene, pan/pinch-zoom camera), so their on-screen spacing at zoom is
+   comparable to the old 40-spot meadow; x is clamped away from the
+   right edge so no spot or canopy is clipped. x/y are % of the
+   tree/spot field inside the world. Defined here (before loadState)
+   because migration remaps legacy trees onto the nearest spot. */
+const SPOTS = (() => {
+  const spots = [];
+  for (let r = 0; r < 12; r++) {
+    for (let c = 0; c < 14; c++) {
+      spots.push({ id: r * 14 + c, x: 4.5 + c * 6.7 + (r % 2 ? 1.6 : 0), y: 2 + r * 6.4 });
+    }
+  }
+  return spots;
+})();
 
 function defaultState() {
   return {
@@ -229,38 +256,63 @@ function currentVariety(s) {
      wins; a duplicate-spot tree keeps its x/y, only spot is cleared);
    - decorations default-place flowers/bench exactly as the old
      ambient layers showed them, when unlocked and toggled on. */
+/* Remap planted trees onto the nearest unused spot in the expanded
+   168-spot grid. Idempotent for current saves (a tree sits exactly on
+   its spot, distance 0); legacy 40-spot trees land on the closest new
+   spot so occupancy stays truthful and nothing overlaps a spot that is
+   then offered for planting. Position x/y is kept. Also used after a
+   cloud merge, where two devices may have used the same spot. */
+function remapTreeSpots(trees, usedSpots) {
+  const used = usedSpots || new Set();
+  trees.forEach((tr) => {
+    let best = null, bestD = Infinity;
+    for (const sp of SPOTS) {
+      if (used.has(sp.id)) continue;
+      const d = (sp.x - tr.x) * (sp.x - tr.x) + Math.pow((sp.y - tr.y) * 1.4, 2);
+      if (d < bestD) { bestD = d; best = sp; }
+    }
+    if (best && (tr.spot !== null && tr.spot !== undefined || bestD <= 64)) { tr.spot = best.id; used.add(best.id); }
+    else tr.spot = null;
+  });
+  return trees;
+}
 function migrateState(old) {
   const s = Object.assign(defaultState(), old || {});
   s.version = SCHEMA_VERSION;
+  // NaN/corruption guards: timestamps and counters must be finite.
+  s.streakStart = isFiniteNum(s.streakStart) && s.streakStart > 0 ? s.streakStart : null;
+  s.nextTreeAt = isFiniteNum(s.nextTreeAt) && s.nextTreeAt > 0 ? s.nextTreeAt : null;
+  s.bestStreakMs = isFiniteNum(s.bestStreakMs) ? Math.max(0, s.bestStreakMs) : 0;
+  s.setbacks = isFiniteNum(s.setbacks) ? Math.max(0, Math.floor(s.setbacks)) : 0;
   const taken = new Set();
   const usedSpots = new Set();
-  s.trees = (Array.isArray(old && old.trees) ? old.trees : []).map((tr, i) => {
-    const plot = typeof tr.plot === "number" ? tr.plot : i;
-    const plantedAt = tr.plantedAt || Date.now();
-    const earnedAt = typeof tr.earnedAt === "number" ? tr.earnedAt : plantedAt;
+  s.trees = (Array.isArray(old && old.trees) ? old.trees.filter((tr) => tr && typeof tr === "object") : []).map((tr, i) => {
+    const plot = isFiniteNum(tr.plot) ? Math.trunc(tr.plot) : i;
+    const plantedAt = isFiniteNum(tr.plantedAt) && tr.plantedAt > 0 ? tr.plantedAt : Date.now();
+    const earnedAt = isFiniteNum(tr.earnedAt) && tr.earnedAt > 0 ? tr.earnedAt : plantedAt;
     let id = typeof tr.id === "string" && tr.id ? tr.id : null;
     if (!id || taken.has(id)) id = uniqueTreeId(earnedAt, taken); else taken.add(id);
     const legacy = legacyTreePos(plot);
-    let spot = typeof tr.spot === "number" ? tr.spot : null;
-    if (spot !== null && usedSpots.has(spot)) spot = null; // placement dedupe
-    if (spot !== null) usedSpots.add(spot);
+    const spot = isFiniteNum(tr.spot) ? Math.trunc(tr.spot) : null;
     return { id, earnedAt, plot, spot,
-      x: typeof tr.x === "number" ? tr.x : legacy.x,
-      y: typeof tr.y === "number" ? tr.y : legacy.y,
+      x: isFiniteNum(tr.x) ? clampNum(tr.x, 2, 96) : legacy.x,
+      y: isFiniteNum(tr.y) ? clampNum(tr.y, 0, 92) : legacy.y,
       species: validSpecies(tr.species), plantedAt };
   }).filter((tr, i, arr) => arr.findIndex((x) => x.id === tr.id) === i);
+  remapTreeSpots(s.trees, usedSpots);
   // Inventory: prefer stored items; otherwise expand the old count.
   if (Array.isArray(old && old.inventory)) {
     s.inventory = old.inventory
       .filter((it) => it && typeof it === "object")
       .map((it, i) => {
-        const earnedAt = typeof it.earnedAt === "number" ? it.earnedAt : (s.nextTreeAt || Date.now());
+        const earnedAt = isFiniteNum(it.earnedAt) && it.earnedAt > 0 ? it.earnedAt : (s.nextTreeAt || Date.now());
         let id = typeof it.id === "string" && it.id ? it.id : null;
         if (!id || taken.has(id)) id = uniqueTreeId(earnedAt, taken); else taken.add(id);
         return { id, earnedAt, species: validSpecies(it.species || (old && old.treeVariety)) };
       });
   } else {
-    const count = Math.max(0, ((old && old.unplanted) || 0) + ((old && old.unplantedGolden) || 0));
+    const rawCount = ((isFiniteNum(old && old.unplanted) ? old.unplanted : 0) + (isFiniteNum(old && old.unplantedGolden) ? old.unplantedGolden : 0));
+    const count = Math.min(100000, Math.max(0, Math.floor(rawCount))); // fractional counts floor, never round up a tree
     s.inventory = [];
     for (let i = 0; i < count; i++) {
       // Earned on schedule: the oldest waiting tree was due
@@ -369,7 +421,7 @@ function mergeFarmState(local, remote) {
   const byKey = new Map();
   (b.trees || []).forEach((tr) => byKey.set(treeKey(tr), tr));
   (a.trees || []).forEach((tr) => byKey.set(treeKey(tr), tr)); // local position wins
-  out.trees = [...byKey.values()].sort((x, y) => (x.plantedAt || 0) - (y.plantedAt || 0));
+  out.trees = remapTreeSpots([...byKey.values()].sort((x, y) => (x.plantedAt || 0) - (y.plantedAt || 0)));
   const earned = Math.max((a.trees || []).length + (a.inventory || []).length,
                           (b.trees || []).length + (b.inventory || []).length,
                           out.trees.length);
@@ -489,12 +541,26 @@ function dayRecord(key) {
 }
 function streakMs() { return state.streakStart ? Math.max(0, Date.now() - state.streakStart) : 0; }
 function bestMs() { return Math.max(state.bestStreakMs || 0, streakMs()); }
-function earnedTrees() { return state.trees.length + (state.inventory ? state.inventory.length : state.unplanted); }
-function balance() { return earnedTrees() * TREE_VALUE; } // earned, planted or not
+function earnedTrees() {
+  return state.trees.length + (Array.isArray(state.inventory)
+    ? state.inventory.length : Math.max(0, Math.floor(state.unplanted) || 0));
+}
+/* Balance is DERIVED from earned trees in integer cents — never stored,
+   so a rate change recalculates existing balances transparently. */
+function balanceCents() { return earnedTrees() * TREE_VALUE_CENTS; }
+function balance() { return balanceCents() / 100; } // earned, planted or not
+/* Threshold % caps at 99 until the threshold is actually reached, so
+   166 trees (498c) never displays as a rounded-up 100%. */
+function thresholdPct(cents) {
+  const c = isFiniteNum(cents) ? cents : balanceCents();
+  if (c >= THRESHOLD_CENTS) return 100;
+  return Math.min(99, Math.max(0, Math.floor((c / THRESHOLD_CENTS) * 100)));
+}
 function money(v) {
-  try { return new Intl.NumberFormat(lang, { style: "currency", currency: "USD" }).format(v); }
+  try { return new Intl.NumberFormat(localeTag(), { style: "currency", currency: "USD" }).format(v); }
   catch (e) { return "$" + v.toFixed(2); }
 }
+function moneyCents(cents) { return money((isFiniteNum(cents) ? cents : 0) / 100); }
 function fmtDuration(ms) {
   const m = Math.floor(ms / 60000);
   const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
@@ -707,17 +773,23 @@ function startAmbientLife() {
    exactly the same as watching it, because due trees are computed
    from nextTreeAt, never counted by ticks. Each due tree enters the
    Inventory with a deterministic id from its scheduled time. */
+const MAX_COLLECT_PER_CHECK = 5000; // ~625 days of trees; corrupt far-past guard
 function collectEarned() {
-  if (!state.streakStart || !state.nextTreeAt) return 0;
   if (typeof editSession !== "undefined" && editSession) return 0; // collect after Confirm/Cancel
+  if (!isFiniteNum(state.streakStart) || !isFiniteNum(state.nextTreeAt)) return 0;
+  const now = Date.now();
+  if (now < state.nextTreeAt) return 0; // not due: no Set building on the 1s tick
   let earned = 0;
   const taken = new Set([...state.trees.map((t) => t.id), ...state.inventory.map((i) => i.id)]);
-  while (Date.now() >= state.nextTreeAt) {
+  while (now >= state.nextTreeAt && earned < MAX_COLLECT_PER_CHECK) {
     const earnedAt = state.nextTreeAt;
     state.inventory.push({ id: uniqueTreeId(earnedAt, taken), earnedAt, species: currentVariety() });
     state.nextTreeAt += TREE_MS;
     earned += 1;
   }
+  // Still due after the cap means a corrupt/far-past timestamp: resync
+  // the schedule instead of looping (or minting) without bound.
+  if (now >= state.nextTreeAt) state.nextTreeAt = now + TREE_MS;
   syncInventoryCount(state);
   if (earned > 0) {
     save();
@@ -795,16 +867,8 @@ function treeSVG(i, size, species, stageName) {
    second source of truth. Planting moves one inventory item into
    the map; moving/returning updates position only. Every mutator
    asserts earned count and balance are unchanged. */
-const SPOTS = (() => {
-  const spots = [];
-  const rows = [5, 16, 27, 38, 49];
-  rows.forEach((y, r) => {
-    for (let c = 0; c < 8; c++) {
-      spots.push({ id: r * 8 + c, x: 8 + c * 12 + (r % 2 ? 5 : 0), y });
-    }
-  });
-  return spots;
-})();
+/* SPOTS (168) is defined near the top constants — migration needs it
+   before loadState() runs. */
 function placementMap() {
   const map = {};
   state.trees.forEach((tr) => { if (tr.spot !== null && tr.spot !== undefined) map[tr.spot] = tr.id; });
@@ -826,8 +890,14 @@ function decorInInventory() {
 let placement = { mode: null, treeId: null, decorKind: null, inventoryId: null };
 let editSession = null;
 function spotOccupied(spot, exceptId) {
+  // Occupancy is by spot id. The tight proximity fallback only covers
+  // legacy spot-less trees; it must stay smaller than the grid spacing
+  // (6.7 x 6.4) or dense neighbours would block each other and the
+  // 167-tree capacity would be unreachable.
   return state.trees.some((tr) => tr.id !== exceptId &&
-    (tr.spot === spot.id || (Math.abs(tr.x - spot.x) < 7 && Math.abs(tr.y - spot.y) < 8)));
+    (tr.spot === spot.id ||
+     ((tr.spot === null || tr.spot === undefined) &&
+      Math.abs(tr.x - spot.x) < 3.2 && Math.abs(tr.y - spot.y) < 3.2)));
 }
 function emptySpots(exceptId) { return SPOTS.filter((sp) => !spotOccupied(sp, exceptId)); }
 function decorSlotOccupied(slot, exceptKind) {
@@ -848,14 +918,16 @@ function renderSpots() {
   field.hidden = !(showPlant || showEditTree);
   if (!field.hidden) {
     field.classList.toggle("is-placing", placement.mode === "plant" || showEditTree);
-    emptySpots(showEditTree ? placement.treeId : null).forEach((spot) => {
+    const empties = emptySpots(showEditTree ? placement.treeId : null);
+    field.classList.toggle("spots-many", empties.length > 48); // pulse-animation cap
+    empties.forEach((spot) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "plant-spot";
       b.style.left = spot.x + "%";
       b.style.bottom = spot.y + "%";
       b.style.zIndex = String(Math.round((1 - spot.y / 62) * 100) + 1);
-      b.setAttribute("aria-label", t(showEditTree ? "moveChooseSpot" : "plantChooseSpot"));
+      b.setAttribute("aria-label", t(showEditTree ? "moveSpotLabel" : "plantSpotLabel"));
       b.innerHTML = "<span aria-hidden=\"true\">＋</span>";
       b.addEventListener("click", () => {
         if (showEditTree) moveTreeTo(spot); else plantAt(spot);
@@ -896,14 +968,20 @@ function renderDecorations() {
     el.style.left = d.x + "%";
     el.style.bottom = d.y + "%";
     el.textContent = d.kind === "flowers" ? "🌸🌼" : DECOR_ICON[d.kind];
+    el.setAttribute("data-decor-kind", d.kind);
     el.setAttribute("aria-label", t("decor" + d.kind.charAt(0).toUpperCase() + d.kind.slice(1)));
-    if (d.kind === "flowers" && placement.mode !== "edit") {
-      el.classList.add("flowers-tappable");
+    if (placement.mode !== "edit") {
+      // Inspect popover for every decoration (flowers also burst petals).
+      el.classList.add("decor-tappable");
+      if (d.kind === "flowers") el.classList.add("flowers-tappable");
       el.setAttribute("role", "button"); el.setAttribute("tabindex", "0");
-      el.setAttribute("aria-label", t("flowersTapLabel"));
-      const burst = () => { petalBurst(d.x, d.y + 4); buzz(12); };
-      el.addEventListener("click", burst);
-      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); burst(); } });
+      if (d.kind === "flowers") el.setAttribute("aria-label", t("flowersTapLabel"));
+      const inspect = () => {
+        if (d.kind === "flowers") petalBurst(d.x, d.y + 4);
+        showDecorPopover(d.kind, el); buzz(12);
+      };
+      el.addEventListener("click", inspect);
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inspect(); } });
     }
     if (placement.mode === "edit") {
       el.setAttribute("role", "button");
@@ -935,7 +1013,7 @@ function plantAt(spot) {
   save(); // persists immediately, outside Edit Mode
   renderFarm(true); renderDashboard(); renderProgress();
   chime([523.25, 659.25, 783.99, 1046.5]); buzz([30, 40, 30]); leaves();
-  toast("🌳 " + t(CONGRATS[earnedTrees() % CONGRATS.length]) + " " + t("plantedToast", { amount: money(balance()) }));
+  toast("🌳 " + t(CONGRATS[earnedTrees() % CONGRATS.length]) + " " + t("plantedToast", { amount: moneyCents(balanceCents()) }));
   maybeJournalMilestones();
   setTimeout(checkUnlocks, 3800);
   return true;
@@ -1111,7 +1189,7 @@ function notify(title, body) {
 function maybeNotifyTreeReady() {
   if (state.unplanted > 0 && state.notifiedFor !== state.nextTreeAt) {
     state.notifiedFor = state.nextTreeAt; save();
-    notify(t("notifyTreeTitle"), t("notifyTreeBody"));
+    notify(t("notifyTreeTitle"), t("notifyTreeBody", { amount: moneyCents(TREE_VALUE_CENTS) }));
   }
 }
 function maybeDailyNote() {
@@ -1142,6 +1220,21 @@ function skyClass() {
 /* Compact tree popover (not a modal): type, stage, planted date,
    plus Move/Return actions while in Edit Mode. */
 let popoverTreeId = null;
+/* The popover lives OUTSIDE .farm-world (HUD layer), so it is placed
+   from the tapped element's on-screen rect — correct at any pan/zoom. */
+function positionPopoverNear(el) {
+  const pop = $("treePopover"), scene = $("farmScene");
+  if (!pop || !scene || !el || !el.getBoundingClientRect) return;
+  const sr = scene.getBoundingClientRect(), er = el.getBoundingClientRect();
+  if (!sr.width || !sr.height) return;
+  const cx = er.left + er.width / 2 - sr.left;
+  const half = Math.min((pop.offsetWidth || 192) / 2, sr.width / 2);
+  pop.style.left = clampNum(cx, half, Math.max(half, sr.width - half)) + "px";
+  const above = er.top - sr.top - 8;
+  if (above > 110) { pop.style.top = above + "px"; pop.classList.remove("popover-below"); }
+  else { pop.style.top = (er.bottom - sr.top + 8) + "px"; pop.classList.add("popover-below"); }
+  pop.style.bottom = "auto";
+}
 function showTreePopover(tree, info) {
   const pop = $("treePopover");
   if (!pop) return;
@@ -1149,14 +1242,23 @@ function showTreePopover(tree, info) {
   $("treePopoverText").textContent = "🌳 " + info + " · " +
     new Date(tree.plantedAt).toLocaleDateString(lang, { dateStyle: "medium" });
   $("treePopoverActions").hidden = placement.mode !== "edit";
-  pop.style.left = Math.min(82, Math.max(18, tree.x)) + "%";
-  pop.style.bottom = Math.min(78, tree.y + 16) + "%";
   pop.hidden = false;
+  positionPopoverNear(document.querySelector('[data-tree-id="' + tree.id + '"]'));
+}
+function showDecorPopover(kind, el) {
+  const pop = $("treePopover");
+  if (!pop) return;
+  popoverTreeId = null;
+  $("treePopoverText").textContent = DECOR_ICON[kind] + " " + t("decorInspectText", {
+    name: t("decor" + kind.charAt(0).toUpperCase() + kind.slice(1)) });
+  $("treePopoverActions").hidden = true;
+  pop.hidden = false;
+  positionPopoverNear(el);
 }
 function hideTreePopover() {
   popoverTreeId = null;
   const pop = $("treePopover");
-  if (pop) pop.hidden = true;
+  if (pop) { pop.hidden = true; pop.classList.remove("popover-below"); }
   const card = $("treeInfo");
   if (card) card.hidden = true;
 }
@@ -1166,7 +1268,9 @@ function renderFarm(justPlanted) {
   const season = month >= 2 && month <= 4 ? " season-spring" : month >= 5 && month <= 7 ? " season-summer" : month >= 8 && month <= 10 ? " season-autumn" : " season-winter";
   scene.className = "farm-scene " + skyClass() + season;
   const n = state.trees.length, st = stage();
-  $("stageLabel").textContent = st.name + " · " + (st.next ? t("stageNext", { n: num(st.next - n) }) : t("stageFull"));
+  // Stage is earned-based (stage()); "trees to next stage" must use the
+  // same earned count, not the planted count.
+  $("stageLabel").textContent = st.name + " · " + (st.next ? t("stageNext", { n: num(Math.max(0, st.next - earnedTrees())) }) : t("stageFull"));
   $("farmTitle").textContent = state.farmName ? state.farmName : t("yourFarm");
   $("treeCount").textContent = num(n);
   $("farmSub").textContent = state.unplanted > 0 ? t("farmSubReady", { n: num(state.unplanted) }) : t("farmSubDefault");
@@ -1175,21 +1279,37 @@ function renderFarm(justPlanted) {
   const mins = new Date().getMinutes();
   // Ambient life, occasional and calm: birds visit part of each hour
   // once the farm is growing; butterflies drift on bright days.
-  $("birds").hidden = !(n >= 5 && !night && mins >= 20 && mins < 45);
+  $("birds").hidden = !(!night && mins >= 20 && mins < 45);
   const bf = $("butterflies");
-  if (bf) bf.hidden = !(n >= 3 && !night && skyClass() !== "sky-dusk" && mins < 30);
+  if (bf) bf.hidden = !(!night && skyClass() !== "sky-dusk" && mins < 30);
   $("pond").hidden = !(earnedTrees() >= DECOR_UNLOCK.pond && state.decorations.placed.some((d) => d.kind === "pond"));
   const pondTap = $("pondTap"); if (pondTap) pondTap.hidden = $("pond").hidden;
   $("bench").hidden = true; // bench is a placed decoration now (renderDecorations)
   $("fireflies").hidden = !night;
-  // Subtle companion visitor: appears for part of each hour, never a pet mechanic.
-  $("companion").hidden = !(n >= 5 && new Date().getMinutes() < 20);
+  // Wildlife visitors (tap reactions wired in init). They step aside —
+  // disabled and deprioritized — while planting/editing/placing decor,
+  // so they can never steal a placement tap. Never a pet mechanic.
+  const wildlifeBusy = placement.mode !== null;
+  const wildlifeVis = {
+    wildlifeRabbit: true,
+    wildlifeBirds: !$("birds").hidden,
+    wildlifeButterflies: !(bf && bf.hidden),
+    wildlifeFox: mins < 40 || n >= 5,
+  };
+  Object.keys(wildlifeVis).forEach((id) => {
+    const b = $(id); if (!b) return;
+    b.hidden = !wildlifeVis[id];
+    b.disabled = wildlifeBusy;
+    b.classList.toggle("is-deprioritized", wildlifeBusy);
+    if (wildlifeBusy) b.setAttribute("aria-hidden", "true"); else b.removeAttribute("aria-hidden");
+  });
 
   // Progressive natural details: path, stones and grass appear as the
   // farm grows. Pure decoration — setbacks never remove them.
   $("farmPath").hidden = n < 3;
-  const stones = $("stones"); stones.innerHTML = "";
+  const stones = $("stones");
   const stoneCount = Math.min(9, Math.floor(n / 3));
+  if (stones.dataset.count !== String(stoneCount)) { stones.innerHTML = ""; stones.dataset.count = String(stoneCount);
   for (let i = 0; i < stoneCount; i++) {
     const st2 = document.createElement("i");
     st2.style.left = (6 + seeded(i + 900) * 88) + "%";
@@ -1197,9 +1317,10 @@ function renderFarm(justPlanted) {
     const sz = 7 + seeded(i + 1300) * 10;
     st2.style.width = sz + "px"; st2.style.height = Math.round(sz * 0.62) + "px";
     stones.appendChild(st2);
-  }
-  const grass = $("grass"); grass.innerHTML = "";
+  } }
+  const grass = $("grass");
   const grassCount = Math.min(30, 4 + n * 2);
+  if (grass.dataset.count !== String(grassCount)) { grass.innerHTML = ""; grass.dataset.count = String(grassCount);
   for (let i = 0; i < grassCount; i++) {
     const g = document.createElement("span");
     g.className = "tall-grass";
@@ -1209,7 +1330,7 @@ function renderFarm(justPlanted) {
     g.style.bottom = (seeded(i + 1700) * 22) + "%";
     g.style.fontSize = (10 + seeded(i + 1900) * 7) + "px";
     grass.appendChild(g);
-  }
+  } }
 
   const field = $("treeField");
   field.innerHTML = "";
@@ -1220,15 +1341,17 @@ function renderFarm(justPlanted) {
     empty.textContent = t("emptyFarm");
     field.appendChild(empty);
   }
-  // Every tree appears; beyond 140, older trees form a denser backdrop row.
-  const visible = state.trees.slice(-140);
-  const offset = state.trees.length - visible.length;
-  visible.forEach((tree, idx) => {
+  // Every planted tree appears (capacity is 168 spots). Only the most
+  // recent 60 sway — older trees are still, so a full forest stays
+  // smooth on a phone (transform animations + drop-shadows are capped).
+  const animateFrom = Math.max(0, state.trees.length - 60);
+  state.trees.forEach((tree, idx) => {
     const r3 = seeded(tree.plot + 193);
-    const depth = Math.min(1, Math.max(0.05, 1 - tree.y / 58)); // front = low y
+    const depth = Math.min(1, Math.max(0.05, 1 - tree.y / 78)); // front = low y
     const el = document.createElement("div");
     const emerging = justPlanted && Date.now() - tree.plantedAt < 2000;
-    el.className = "farm-tree" + (emerging ? " sapling-emerge" : "");
+    el.className = "farm-tree" + (emerging ? " sapling-emerge" : "") + (idx < animateFrom ? " tree-still" : "");
+    el.setAttribute("data-tree-id", tree.id);
     el.style.left = tree.x + "%";
     el.style.bottom = tree.y + "%";
     el.style.zIndex = String(Math.round(depth * 100));
@@ -1238,7 +1361,7 @@ function renderFarm(justPlanted) {
     el.innerHTML = treeSVG(tree.plot, Math.round((30 + depth * 44 + r3 * 10) * stageInfo.scale), tree.species, stageInfo.name);
     // Gentle sway, staggered per tree (CSS respects reduced motion).
     const svg = el.querySelector("svg");
-    if (svg) { svg.style.animationDelay = (seeded(tree.plot + 31) * 4).toFixed(2) + "s";
+    if (svg && idx >= animateFrom) { svg.style.animationDelay = (seeded(tree.plot + 31) * 4).toFixed(2) + "s";
       if (stageInfo.name === "mature") svg.style.animationDuration = (6.5 + seeded(tree.plot + 77) * 3).toFixed(2) + "s"; }
     if (emerging) { const soil = document.createElement("i"); soil.className = "soil-puff"; el.appendChild(soil); setTimeout(() => soil.remove(), 1200); }
     el.title = t("treeTapHint");
@@ -1304,11 +1427,13 @@ function renderFarm(justPlanted) {
    plot to plant (persists immediately). Tap an unlocked decoration
    -> decoration slots highlight -> tap to place. Locked decorations
    show their unlock threshold; nothing is ever bought. */
+let inventoryShown = 24; // paginated: a 167-tree inventory stays usable
 function renderInventoryItems() {
   const wrap = $("inventoryItems");
   if (!wrap) return;
   wrap.innerHTML = "";
-  state.inventory.slice(0, 24).forEach((item) => {
+  if (state.inventory.length <= 24) inventoryShown = 24;
+  state.inventory.slice(0, inventoryShown).forEach((item) => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "inventory-item" + (placement.inventoryId === item.id && placement.mode === "plant" ? " is-chosen" : "");
@@ -1317,6 +1442,14 @@ function renderInventoryItems() {
     b.addEventListener("click", () => enterPlantMode(item.id));
     wrap.appendChild(b);
   });
+  if (state.inventory.length > inventoryShown) {
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "inventory-item inventory-more";
+    more.textContent = t("inventoryShowMore", { n: num(Math.min(24, state.inventory.length - inventoryShown)) });
+    more.addEventListener("click", () => { inventoryShown += 24; renderInventoryItems(); });
+    wrap.appendChild(more);
+  }
   DECOR_KINDS.forEach((kind) => {
     const placed = state.decorations.placed.some((d) => d.kind === kind);
     if (placed) return;
@@ -1343,7 +1476,7 @@ function renderInventoryItems() {
 function renderDashboard() {
   $("streakText").textContent = fmtDuration(streakMs());
   $("bestText").textContent = bestMs() > 0 ? fmtDuration(bestMs()) : "—";
-  $("balanceText").textContent = money(balance());
+  $("balanceText").textContent = moneyCents(balanceCents());
   const btn = $("plantBtn");
   btn.textContent = placement.mode === "plant" ? t("plantCancel") : t("plantBtn");
   $("inventoryCount").textContent = state.unplanted > 0
@@ -1531,18 +1664,18 @@ const MILESTONES = [
   { badge: "🌙", titleKey: "msThreeDays", descKey: "msThreeDaysD", test: () => bestMs() >= 72 * HOUR , current: () => Math.floor(bestMs()/HOUR), target: 72 },
   { badge: "⭐", titleKey: "msWeek", descKey: "msWeekD", test: () => bestMs() >= 168 * HOUR , current: () => Math.floor(bestMs()/HOUR), target: 168 },
   { badge: "🏆", titleKey: "msThirty", descKey: "msThirtyD", test: () => bestMs() >= 720 * HOUR , current: () => Math.floor(bestMs()/HOUR), target: 720 },
-  { badge: "💚", titleKey: "msDollar", descKey: "msDollarD", test: () => balance() >= 1 , current: () => Math.round(balance()*100), target: 100 },
-  { badge: "🎉", titleKey: "msThreshold", descKey: "msThresholdD", test: () => balance() >= THRESHOLD , current: () => Math.round(balance()*100), target: 500 },
+  { badge: "💚", titleKey: "msDollar", descKey: "msDollarD", test: () => balanceCents() >= 100 , current: () => balanceCents(), target: 100 },
+  { badge: "🎉", titleKey: "msThreshold", descKey: "msThresholdD", test: () => balanceCents() >= THRESHOLD_CENTS , current: () => balanceCents(), target: THRESHOLD_CENTS },
 ];
 function renderProgress() {
   $("pTrees").textContent = num(earnedTrees());
   $("pStage").textContent = t("stageSuffix", { stage: stage().name });
   $("pStreak").textContent = fmtDuration(streakMs());
   $("pBest").textContent = t("bestStreak") + ": " + (bestMs() > 0 ? fmtDuration(bestMs()) : "—");
-  $("pBalance").textContent = money(balance());
-  $("pThresholdOf").textContent = t("ofThreshold", { amount: money(THRESHOLD) });
+  $("pBalance").textContent = moneyCents(balanceCents());
+  $("pThresholdOf").textContent = t("ofThreshold", { amount: moneyCents(THRESHOLD_CENTS) });
   $("pSetbacks").textContent = num(state.setbacks);
-  $("thresholdTitle").textContent = t("thresholdTitle", { amount: money(THRESHOLD) });
+  $("thresholdTitle").textContent = t("thresholdTitle", { amount: moneyCents(THRESHOLD_CENTS) });
   // Weekly summary: last 7 days from history
   let weekTrees = 0, weekDays = 0;
   for (let i = 0; i < 7; i++) {
@@ -1570,7 +1703,7 @@ function renderProgress() {
   const pending = MILESTONES.filter((ms) => !ms.test())
     .sort((a, b) => (b.current() / b.target) - (a.current() / a.target))[0];
   if (pending) {
-    const pctMs = Math.min(100, Math.round((pending.current() / pending.target) * 100));
+    const pctMs = Math.min(99, Math.floor((pending.current() / pending.target) * 100)); // never a rounded-up 100%
     $("nextMilestoneText").textContent = t("nextMilestoneText", {
       title: t(pending.titleKey), current: num(pending.current()), target: num(pending.target) });
     $("nextMilestonePct").textContent = num(pctMs) + "%";
@@ -1582,10 +1715,10 @@ function renderProgress() {
     $("nextMilestoneFill").style.width = "100%";
     $("nextMilestoneWrap").setAttribute("aria-valuenow", "100");
   }
-  const pct = Math.min(100, (balance() / THRESHOLD) * 100);
-  $("thresholdPct").textContent = num(Math.round(pct)) + "%";
+  const pct = thresholdPct(); // integer %, capped at 99 until reached
+  $("thresholdPct").textContent = num(pct) + "%";
   $("thresholdFill").style.width = pct + "%";
-  $("thresholdWrap").setAttribute("aria-valuenow", String(Math.round(pct)));
+  $("thresholdWrap").setAttribute("aria-valuenow", String(pct));
 
   // Calendar
   const y = calendarCursor.getFullYear(), m = calendarCursor.getMonth();
@@ -1735,11 +1868,11 @@ function renderSosAnchor() {
 
 /* ---------- profile ---------- */
 function renderProfile() {
-  $("profileBalance").textContent = money(balance());
-  $("balanceNote").textContent = t("balanceNote", { amount: money(TREE_VALUE), threshold: money(THRESHOLD) });
+  $("profileBalance").textContent = moneyCents(balanceCents());
+  $("balanceNote").textContent = t("balanceNote", { amount: moneyCents(TREE_VALUE_CENTS), threshold: moneyCents(THRESHOLD_CENTS) });
   ensureLangOptions();
   $("focusSelect").value = state.focus || "both";
-  const n = state.trees.length;
+  const n = earnedTrees(); // variety unlocks by EARNED trees, like currentVariety()
   const varietySel = $("varietySelect");
   Array.from(varietySel.options).forEach((o) => { o.disabled = n < VARIETY_UNLOCK[o.value]; });
   varietySel.value = n >= VARIETY_UNLOCK[state.treeVariety] ? state.treeVariety : "oak";
@@ -1988,6 +2121,175 @@ function showView(name) {
   window.scrollTo({ top: 0, behavior: REDUCED ? "auto" : "smooth" });
 }
 
+
+/* ---------- farm camera: pan / pinch-zoom over .farm-world ----------
+   The world is 160% x 160% of the scene and carries every spatial
+   layer (SVG, trees, spots, decorations, wildlife, ambient). HUD,
+   popover and camera controls live outside it and never move.
+   Transform lives ONLY on .farm-world, so renderFarm rebuilding tree
+   DOM (or overwriting the scene className) can never wipe the camera.
+   - drag pans after an 8px threshold; the click that follows a drag
+     is suppressed, a clean tap still fires (planting stays tappable)
+   - pinch zooms around the midpoint, clamped 1..2.5; pan is clamped
+     so the world always covers the scene
+   - reset button + keyboard +/-/0; no inertia, and no animated
+     reset/zoom under prefers-reduced-motion
+   - the world is dir=ltr: RTL never mirrors the scene */
+let camera = { scale: 1, tx: 0, ty: 0 };
+let cameraReady = false;
+function clampCamera(cam, sceneW, sceneH, worldW, worldH) {
+  const scale = clampNum(isFiniteNum(cam && cam.scale) ? cam.scale : 1, 1, 2.5);
+  const axis = (v, scene, world) => {
+    const scaled = world * scale;
+    if (scaled <= scene) return (scene - scaled) / 2;
+    return clampNum(isFiniteNum(v) ? v : 0, scene - scaled, 0);
+  };
+  return { scale, tx: axis(cam && cam.tx, sceneW, worldW), ty: axis(cam && cam.ty, sceneH, worldH) };
+}
+function defaultCamera(sceneW, sceneH, worldW, worldH) {
+  // Opening framing: sky/clouds and cottage in view over the main
+  // meadow; front rows reachable with a short pan down.
+  return clampCamera({ scale: 1, tx: (sceneW - worldW) / 2, ty: -(worldH - sceneH) * 0.45 },
+    sceneW, sceneH, worldW, worldH);
+}
+function zoomCameraAt(cam, factor, cx, cy, sceneW, sceneH, worldW, worldH) {
+  const scale = clampNum(cam.scale * (isFiniteNum(factor) ? factor : 1), 1, 2.5);
+  const ratio = scale / cam.scale;
+  return clampCamera({ scale, tx: cx - (cx - cam.tx) * ratio, ty: cy - (cy - cam.ty) * ratio },
+    sceneW, sceneH, worldW, worldH);
+}
+function cameraDims() {
+  const scene = $("farmScene"), world = $("farmWorld");
+  if (!scene || !world) return null;
+  return { scene, world, sceneW: scene.clientWidth, sceneH: scene.clientHeight,
+           worldW: world.offsetWidth, worldH: world.offsetHeight };
+}
+function applyCamera(animate) {
+  const d = cameraDims(); if (!d || !d.sceneW) return;
+  camera = clampCamera(camera, d.sceneW, d.sceneH, d.worldW, d.worldH);
+  d.world.style.transition = animate && !REDUCED ? "transform .45s ease" : "none";
+  d.world.style.transform = "translate3d(" + camera.tx + "px," + camera.ty + "px,0) scale(" + camera.scale + ")";
+  const zin = $("cameraZoomIn"), zout = $("cameraZoomOut");
+  if (zin) zin.disabled = camera.scale >= 2.5;
+  if (zout) zout.disabled = camera.scale <= 1;
+}
+function resetCamera(animate) {
+  const d = cameraDims(); if (!d || !d.sceneW) return;
+  camera = defaultCamera(d.sceneW, d.sceneH, d.worldW, d.worldH);
+  applyCamera(animate);
+}
+function zoomCameraStep(factor) {
+  const d = cameraDims(); if (!d || !d.sceneW) return;
+  camera = zoomCameraAt(camera, factor, d.sceneW / 2, d.sceneH / 2, d.sceneW, d.sceneH, d.worldW, d.worldH);
+  applyCamera(true);
+}
+function initCamera() {
+  if (cameraReady) return;
+  const d = cameraDims(); if (!d) return;
+  cameraReady = true;
+  const scene = d.scene;
+  resetCamera(false);
+  const pointers = new Map();
+  let drag = null, pinchDist = 0, suppressClickUntil = 0;
+  const scenePoint = (e) => {
+    const r = scene.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  scene.addEventListener("pointerdown", (e) => {
+    if (e.target.closest && e.target.closest(".camera-controls,.hud-bottom,.hud-top,.tree-popover")) return;
+    pointers.set(e.pointerId, scenePoint(e));
+    if (pointers.size === 1) {
+      const p = scenePoint(e);
+      drag = { startX: p.x, startY: p.y, tx: camera.tx, ty: camera.ty, moved: false };
+    } else if (pointers.size === 2) {
+      const pts = [...pointers.values()];
+      pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (drag) drag.moved = true;
+    }
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, scenePoint(e));
+    const dims = cameraDims(); if (!dims) return;
+    if (pointers.size === 2) {
+      const pts = [...pointers.values()];
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      if (pinchDist > 0 && dist > 0) {
+        camera = zoomCameraAt(camera, dist / pinchDist, mid.x, mid.y,
+          dims.sceneW, dims.sceneH, dims.worldW, dims.worldH);
+        applyCamera(false);
+      }
+      pinchDist = dist;
+      if (drag) drag.moved = true;
+    } else if (pointers.size === 1 && drag) {
+      const p = scenePoint(e);
+      const dx = p.x - drag.startX, dy = p.y - drag.startY;
+      if (!drag.moved && Math.hypot(dx, dy) < 8) return; // clean tap: let the click fire
+      drag.moved = true;
+      camera = clampCamera({ scale: camera.scale, tx: drag.tx + dx, ty: drag.ty + dy },
+        dims.sceneW, dims.sceneH, dims.worldW, dims.worldH);
+      applyCamera(false);
+    }
+  }, { passive: true });
+  const endPointer = (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (drag && drag.moved) suppressClickUntil = Date.now() + 350;
+    if (pointers.size < 2) pinchDist = 0;
+    if (pointers.size === 0) drag = null;
+    else if (pointers.size === 1) { // pinch -> one finger: re-anchor, no jump
+      const p = [...pointers.values()][0];
+      drag = { startX: p.x, startY: p.y, tx: camera.tx, ty: camera.ty, moved: true };
+    }
+  };
+  window.addEventListener("pointerup", endPointer);
+  window.addEventListener("pointercancel", endPointer);
+  // A drag must not plant/select/inspect on release; a clean tap must.
+  scene.addEventListener("click", (e) => {
+    if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  scene.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey && !e.metaKey) return; // plain wheel still scrolls the page
+    e.preventDefault();
+    const dims = cameraDims(); if (!dims) return;
+    const p = scenePoint(e);
+    camera = zoomCameraAt(camera, e.deltaY < 0 ? 1.12 : 0.89, p.x, p.y,
+      dims.sceneW, dims.sceneH, dims.worldW, dims.worldH);
+    applyCamera(false);
+  }, { passive: false });
+  scene.addEventListener("keydown", (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" ||
+        e.target.tagName === "SELECT" || e.target.isContentEditable)) return;
+    if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomCameraStep(1.25); }
+    else if (e.key === "-" || e.key === "_") { e.preventDefault(); zoomCameraStep(0.8); }
+    else if (e.key === "0") { e.preventDefault(); resetCamera(true); }
+  });
+  // Keyboard focus inside the world pans the focused tree/spot into view.
+  scene.addEventListener("focusin", (e) => {
+    const world = $("farmWorld");
+    if (!world || !e.target || !world.contains(e.target)) return;
+    try { if (e.target.matches && !e.target.matches(":focus-visible")) return; } catch (err) { /* older browser: pan anyway */ }
+    const dims = cameraDims(); if (!dims || !e.target.getBoundingClientRect) return;
+    const sr = scene.getBoundingClientRect(), er = e.target.getBoundingClientRect();
+    let dx = 0, dy = 0;
+    if (er.left < sr.left + 8) dx = sr.left + 8 - er.left;
+    else if (er.right > sr.right - 8) dx = sr.right - 8 - er.right;
+    if (er.top < sr.top + 64) dy = sr.top + 64 - er.top;
+    else if (er.bottom > sr.bottom - 88) dy = sr.bottom - 88 - er.bottom;
+    if (dx || dy) {
+      camera = clampCamera({ scale: camera.scale, tx: camera.tx + dx, ty: camera.ty + dy },
+        dims.sceneW, dims.sceneH, dims.worldW, dims.worldH);
+      applyCamera(false);
+    }
+  });
+  const zin = $("cameraZoomIn"), zout = $("cameraZoomOut"), zreset = $("cameraReset");
+  if (zin) zin.addEventListener("click", () => zoomCameraStep(1.25));
+  if (zout) zout.addEventListener("click", () => zoomCameraStep(0.8));
+  if (zreset) zreset.addEventListener("click", () => resetCamera(true));
+  window.addEventListener("resize", () => applyCamera(false));
+}
+
 /* ---------- wiring ---------- */
 function openModal(id) { $(id).hidden = false; }
 function closeModal(id) { $(id).hidden = true; }
@@ -2016,6 +2318,18 @@ function init() {
   document.querySelectorAll(".nav-item").forEach((b) =>
     b.addEventListener("click", () => showView(b.getAttribute("data-view"))));
 
+  initCamera();
+  // Wildlife tap reactions: a hop/flutter + a kind line. Disabled in
+  // plant/edit/decor modes by renderFarm, so they never steal a tap.
+  [["wildlifeRabbit", "rabbitToast"], ["wildlifeBirds", "birdsToast"],
+   ["wildlifeButterflies", "butterfliesToast"], ["wildlifeFox", "foxToast"]].forEach(([id, key]) => {
+    const b = $(id); if (!b) return;
+    b.addEventListener("click", () => {
+      b.classList.remove("wildlife-react"); void b.offsetWidth; b.classList.add("wildlife-react");
+      setTimeout(() => b.classList.remove("wildlife-react"), 900);
+      toast(t(key)); buzz(15); chime([880, 1174.66]);
+    });
+  });
   $("plantBtn").addEventListener("click", plantOne);
   // HUD buttons delegate to the same actions as the dashboard buttons.
   $("hudPlantBtn").addEventListener("click", plantOne);
@@ -2122,7 +2436,7 @@ function init() {
       placement.treeId = null;
       renderFarm(false); renderDashboard(); buzz(15); return;
     }
-    pondRipple(true); buzz(10);
+    pondRipple(true); showDecorPopover("pond", pondTap); buzz(10);
   });
   $("remindToggle").addEventListener("click", toggleReminders);
   $("farmNameSave").addEventListener("click", () => {
@@ -2224,4 +2538,16 @@ function init() {
   }
 }
 
+/* Exposed for logic tests (same pattern as __hfMigrateState above). */
+window.__hfStage1 = {
+  SPOTS, TREE_VALUE_CENTS, THRESHOLD_CENTS, MAX_COLLECT_PER_CHECK,
+  balanceCents, thresholdPct, earnedTrees, collectEarned, plantAt, emptySpots,
+  migrateState, mergeFarmState, enterEditMode, confirmEdit, cancelEdit,
+  moveTreeTo, setback, currentVariety, stage, moneyCents, t,
+  clampCamera, zoomCameraAt, defaultCamera,
+  getState: () => state, setState: (s) => { state = s; },
+  getPlacement: () => placement, setPlacement: (p) => { placement = p; },
+  setLang: (c) => { lang = c; applyI18n(); },
+  getCamera: () => camera,
+};
 document.addEventListener("DOMContentLoaded", init);
