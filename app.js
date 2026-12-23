@@ -1,5 +1,26 @@
 "use strict";
-/* Healing Farm — premium wellness farm. Vanilla JS, no build step, no external APIs. */
+/* =====================================================================
+   Healing Farm — premium wellness farm. Vanilla JS, no build step.
+   ARCHITECTURE (for the owner, kept deliberately simple):
+   - index.html  : all screens (Farm / Progress / Support / Daily Growth /
+                   Profile) as sections; only one visible at a time.
+   - i18n.js     : every interface text in 6 languages (en/ar/es/fr/pt/de).
+   - styles.css  : palette, layout, farm scenery, RTL rules.
+   - app.js      : this file — state, timer, rendering, interactions.
+   - sw.js       : offline caching (service worker).
+   DATA: everything lives in localStorage under "healingFarmV1" on the
+   user's device only. No accounts, no server, nothing sent anywhere.
+   CORE MECHANIC: 1 tree per 3 clean hours (timestamp-based, so closing
+   the app never loses progress), $0.05 VIRTUAL per tree, $5 intended
+   future threshold. Virtual means: a symbol of progress, not real money
+   and not a guaranteed payout, until real payment infrastructure exists.
+   SETBACKS reset only the current streak. Trees, balance, journal and
+   history are always preserved — that is the heart of the product.
+   FUTURE HOOKS (not implemented, do not pretend otherwise): accounts /
+   cloud sync, Healing Farm Plus subscriptions, and optional rewarded
+   ads — see REWARDED_ADS below. Essential support must stay free and
+   must never be interrupted by ads.
+   ===================================================================== */
 
 /* ===== Change this one line to your real donation page ===== */
 const DONATION_URL = "https://ko-fi.com/healingfarm";
@@ -10,6 +31,13 @@ const HOUR = 3600 * 1000;
 const TREE_MS = 3 * HOUR;            // one tree every 3 clean hours
 const TREE_VALUE = 0.05;             // $0.05 virtual per planted tree
 const THRESHOLD = 5.00;              // intended future withdrawal threshold
+/* Rewarded ads are NOT implemented. This flag + stub only mark where a
+   future, optional "watch an ad to protect streak progress" feature
+   would hook in. It is never called and there is no button for it, so
+   nothing in the app pretends ads exist. If it is ever built: optional
+   only, never during SOS, never guilt-based, support stays free. */
+const REWARDED_ADS_ENABLED = false;
+function maybeProtectStreakWithAd() { return false; } // future hook only
 const STORE_KEY = "healingFarmV1";   // same key as before: old progress migrates
 const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const SUPPORTED = ["en","ar","es","fr","pt","de"];
@@ -103,6 +131,8 @@ function defaultState() {
     intentions: {},            // date -> text
     plusInterest: false,
     journalMilestones: [],     // milestone ids already auto-journaled
+    checkins: {},              // "2026-12-23": {mood, energy, ts} daily check-in
+    sosReminder: "",           // user's own encouraging words, shown in SOS
   };
 }
 
@@ -136,6 +166,8 @@ function loadState() {
     s.decor = Object.assign({ flowers: true, bench: true, pond: true }, s.decor || {});
     if (!s.intentions || typeof s.intentions !== "object") s.intentions = {};
     if (!Array.isArray(s.journalMilestones)) s.journalMilestones = [];
+    if (!s.checkins || typeof s.checkins !== "object") s.checkins = {};
+    s.sosReminder = typeof s.sosReminder === "string" ? s.sosReminder : "";
     s.personalGoal = s.personalGoal || "";
     // Backfill history from existing planted trees so the calendar is honest.
     s.trees.forEach((t) => {
@@ -368,6 +400,30 @@ function renderFarm(justPlanted) {
   // Subtle companion visitor: appears for part of each hour, never a pet mechanic.
   $("companion").hidden = !(n >= 5 && new Date().getMinutes() < 20);
 
+  // Progressive natural details: path, stones and grass appear as the
+  // farm grows. Pure decoration — setbacks never remove them.
+  $("farmPath").hidden = n < 3;
+  const stones = $("stones"); stones.innerHTML = "";
+  const stoneCount = Math.min(9, Math.floor(n / 3));
+  for (let i = 0; i < stoneCount; i++) {
+    const st2 = document.createElement("i");
+    st2.style.left = (6 + seeded(i + 900) * 88) + "%";
+    st2.style.bottom = (3 + seeded(i + 1100) * 16) + "%";
+    const sz = 7 + seeded(i + 1300) * 10;
+    st2.style.width = sz + "px"; st2.style.height = Math.round(sz * 0.62) + "px";
+    stones.appendChild(st2);
+  }
+  const grass = $("grass"); grass.innerHTML = "";
+  const grassCount = Math.min(30, 4 + n * 2);
+  for (let i = 0; i < grassCount; i++) {
+    const g = document.createElement("span");
+    g.textContent = "🌾";
+    g.style.left = (seeded(i + 1500) * 96) + "%";
+    g.style.bottom = (seeded(i + 1700) * 22) + "%";
+    g.style.fontSize = (10 + seeded(i + 1900) * 7) + "px";
+    grass.appendChild(g);
+  }
+
   const field = $("treeField");
   field.innerHTML = "";
   field.setAttribute("aria-label", t("farmAria", { n: num(n), stage: st.name }));
@@ -387,7 +443,12 @@ function renderFarm(justPlanted) {
     el.style.left = (4 + r1 * 92) + "%";
     el.style.bottom = (2 + (1 - depth) * 52) + "%";
     el.style.zIndex = String(Math.round(depth * 100));
-    el.innerHTML = treeSVG(t.plot, Math.round(30 + depth * 44 + r3 * 10), t.species);
+    // Trees mature over days: a freshly planted tree is a small sapling
+    // and reaches full size after about a week. Age only affects looks.
+    const ageDays = (Date.now() - t.plantedAt) / (24 * HOUR);
+    const maturity = ageDays < 1 ? 0.55 : ageDays < 3 ? 0.75 : ageDays < 7 ? 0.9 : 1;
+    if (maturity < 1) el.classList.add("sapling");
+    el.innerHTML = treeSVG(t.plot, Math.round((30 + depth * 44 + r3 * 10) * maturity), t.species);
     field.appendChild(el);
   });
 
@@ -433,6 +494,46 @@ function renderDashboard() {
   }
 }
 
+/* ---------- daily check-in ----------
+   One honest moment per day: mood + energy. Stored per-day, shown on the
+   calendar (check-in dot) and in Progress consistency. It NEVER touches
+   the tree timer, streak, or balance. */
+let checkinDraft = { mood: null, energy: null };
+function checkinStreakDays() {
+  let streak = 0;
+  const d = new Date();
+  if (!state.checkins[dateKey(d)]) d.setDate(d.getDate() - 1); // today pending doesn't break it
+  while (state.checkins[dateKey(d)]) { streak += 1; d.setDate(d.getDate() - 1); }
+  return streak;
+}
+function renderCheckin() {
+  const rec = state.checkins[today()];
+  if (rec && checkinDraft.mood === null && checkinDraft.energy === null) {
+    checkinDraft = { mood: rec.mood, energy: rec.energy };
+  }
+  document.querySelectorAll("#moodRow .chip").forEach((c) => {
+    const on = c.getAttribute("data-mood") === checkinDraft.mood;
+    c.classList.toggle("is-chosen", on); c.setAttribute("aria-pressed", String(on));
+  });
+  document.querySelectorAll("#energyRow .chip").forEach((c) => {
+    const on = c.getAttribute("data-energy") === checkinDraft.energy;
+    c.classList.toggle("is-chosen", on); c.setAttribute("aria-pressed", String(on));
+  });
+  $("checkinText").textContent = rec ? t("checkinDone") : t("checkinText");
+  $("checkinBtn").textContent = rec ? t("checkinUpdate") : t("checkinBtn");
+  const streak = checkinStreakDays();
+  const badge = $("checkinStreakBadge");
+  badge.hidden = streak === 0;
+  badge.textContent = "💚 " + t("checkinStreakDays", { n: num(streak) });
+}
+function saveCheckin() {
+  state.checkins[today()] = { mood: checkinDraft.mood, energy: checkinDraft.energy, ts: Date.now() };
+  dayRecord(today()).checkin = true;
+  save(); renderCheckin(); renderProgress();
+  chime([659.25, 783.99]); buzz(20); leaves();
+  toast(t("checkinSaved"));
+}
+
 /* ---------- Today's Growth ---------- */
 function growthToday() {
   const k = today();
@@ -472,19 +573,21 @@ function renderGrowth() {
 }
 
 /* ---------- progress ---------- */
+/* Each milestone also carries current/target numbers so Progress can
+   show "next milestone" progress, not just locked/unlocked. */
 const MILESTONES = [
-  { badge: "🌱", titleKey: "msFirstTree", descKey: "msFirstTreeD", test: () => state.trees.length >= 1 },
-  { badge: "🌿", titleKey: "msGrowing", descKey: "msGrowingD", test: () => state.trees.length >= 5 },
-  { badge: "🌳", titleKey: "msTen", descKey: "msTenD", test: () => state.trees.length >= 10 },
-  { badge: "🌸", titleKey: "msFlourishing", descKey: "msFlourishingD", test: () => state.trees.length >= 25 },
-  { badge: "🌲", titleKey: "msFifty", descKey: "msFiftyD", test: () => state.trees.length >= 50 },
-  { badge: "🏞️", titleKey: "msForest", descKey: "msForestD", test: () => state.trees.length >= 75 },
-  { badge: "☀️", titleKey: "msDay", descKey: "msDayD", test: () => bestMs() >= 24 * HOUR },
-  { badge: "🌙", titleKey: "msThreeDays", descKey: "msThreeDaysD", test: () => bestMs() >= 72 * HOUR },
-  { badge: "⭐", titleKey: "msWeek", descKey: "msWeekD", test: () => bestMs() >= 168 * HOUR },
-  { badge: "🏆", titleKey: "msThirty", descKey: "msThirtyD", test: () => bestMs() >= 720 * HOUR },
-  { badge: "💚", titleKey: "msDollar", descKey: "msDollarD", test: () => balance() >= 1 },
-  { badge: "🎉", titleKey: "msThreshold", descKey: "msThresholdD", test: () => balance() >= THRESHOLD },
+  { badge: "🌱", titleKey: "msFirstTree", descKey: "msFirstTreeD", test: () => state.trees.length >= 1 , current: () => state.trees.length, target: 1 },
+  { badge: "🌿", titleKey: "msGrowing", descKey: "msGrowingD", test: () => state.trees.length >= 5 , current: () => state.trees.length, target: 5 },
+  { badge: "🌳", titleKey: "msTen", descKey: "msTenD", test: () => state.trees.length >= 10 , current: () => state.trees.length, target: 10 },
+  { badge: "🌸", titleKey: "msFlourishing", descKey: "msFlourishingD", test: () => state.trees.length >= 25 , current: () => state.trees.length, target: 25 },
+  { badge: "🌲", titleKey: "msFifty", descKey: "msFiftyD", test: () => state.trees.length >= 50 , current: () => state.trees.length, target: 50 },
+  { badge: "🏞️", titleKey: "msForest", descKey: "msForestD", test: () => state.trees.length >= 75 , current: () => state.trees.length, target: 75 },
+  { badge: "☀️", titleKey: "msDay", descKey: "msDayD", test: () => bestMs() >= 24 * HOUR , current: () => Math.floor(bestMs()/HOUR), target: 24 },
+  { badge: "🌙", titleKey: "msThreeDays", descKey: "msThreeDaysD", test: () => bestMs() >= 72 * HOUR , current: () => Math.floor(bestMs()/HOUR), target: 72 },
+  { badge: "⭐", titleKey: "msWeek", descKey: "msWeekD", test: () => bestMs() >= 168 * HOUR , current: () => Math.floor(bestMs()/HOUR), target: 168 },
+  { badge: "🏆", titleKey: "msThirty", descKey: "msThirtyD", test: () => bestMs() >= 720 * HOUR , current: () => Math.floor(bestMs()/HOUR), target: 720 },
+  { badge: "💚", titleKey: "msDollar", descKey: "msDollarD", test: () => balance() >= 1 , current: () => Math.round(balance()*100), target: 100 },
+  { badge: "🎉", titleKey: "msThreshold", descKey: "msThresholdD", test: () => balance() >= THRESHOLD , current: () => Math.round(balance()*100), target: 500 },
 ];
 function renderProgress() {
   $("pTrees").textContent = num(state.trees.length);
@@ -504,6 +607,36 @@ function renderProgress() {
   }
   $("weekTrees").textContent = num(weekTrees);
   $("weekDays").textContent = num(weekDays);
+  // Habit consistency: days with at least one Daily Growth activity done.
+  const habitDays = (span) => {
+    let days = 0;
+    for (let i = 0; i < span; i++) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const k = dateKey(d);
+      const g = state.growth[k], h = state.history[k];
+      if ((g && g.done && g.done.length > 0) || (h && h.activities > 0)) days += 1;
+    }
+    return days;
+  };
+  $("consistency7").textContent = num(habitDays(7)) + "/" + num(7);
+  $("consistency30").textContent = num(habitDays(30)) + "/" + num(30);
+  $("checkinStreak").textContent = num(checkinStreakDays());
+  // Next milestone: the incomplete one closest to completion.
+  const pending = MILESTONES.filter((ms) => !ms.test())
+    .sort((a, b) => (b.current() / b.target) - (a.current() / a.target))[0];
+  if (pending) {
+    const pctMs = Math.min(100, Math.round((pending.current() / pending.target) * 100));
+    $("nextMilestoneText").textContent = t("nextMilestoneText", {
+      title: t(pending.titleKey), current: num(pending.current()), target: num(pending.target) });
+    $("nextMilestonePct").textContent = num(pctMs) + "%";
+    $("nextMilestoneFill").style.width = pctMs + "%";
+    $("nextMilestoneWrap").setAttribute("aria-valuenow", String(pctMs));
+  } else {
+    $("nextMilestoneText").textContent = t("milestoneAllDone");
+    $("nextMilestonePct").textContent = num(100) + "%";
+    $("nextMilestoneFill").style.width = "100%";
+    $("nextMilestoneWrap").setAttribute("aria-valuenow", "100");
+  }
   const pct = Math.min(100, (balance() / THRESHOLD) * 100);
   $("thresholdPct").textContent = num(Math.round(pct)) + "%";
   $("thresholdFill").style.width = pct + "%";
@@ -644,6 +777,17 @@ function renderJournal() {
   });
 }
 
+/* ---------- SOS anchor: personal goal + own reminder ----------
+   In a hard moment, the user's own words and goal are shown first. */
+function renderSosAnchor() {
+  const goal = (state.personalGoal || "").trim();
+  $("sosGoalText").textContent = goal ? "🎯 " + goal : t("sosGoalEmpty");
+  $("sosGoalBtn").hidden = !!goal;
+  const reminder = (state.sosReminder || "").trim();
+  $("sosReminderText").textContent = reminder ? "💚 " + reminder : t("sosReminderEmpty");
+  if (document.activeElement !== $("reminderInput")) $("reminderInput").value = reminder;
+}
+
 /* ---------- profile ---------- */
 function renderProfile() {
   $("profileBalance").textContent = money(balance());
@@ -675,7 +819,7 @@ function renderProfile() {
 }
 
 function renderAll(justPlanted) {
-  renderFarm(justPlanted); renderDashboard(); renderGrowth();
+  renderFarm(justPlanted); renderDashboard(); renderCheckin(); renderGrowth(); renderSosAnchor();
   renderProgress(); renderJournal(); renderProfile();
   // Support ordering by focus: recovery -> SOS first; growth -> journal first.
   const stack = $("supportStack");
@@ -778,6 +922,18 @@ function init() {
     b.addEventListener("click", () => showView(b.getAttribute("data-view"))));
 
   $("plantBtn").addEventListener("click", plantOne);
+  document.querySelectorAll("#moodRow .chip").forEach((c) =>
+    c.addEventListener("click", () => { checkinDraft.mood = c.getAttribute("data-mood"); renderCheckin(); }));
+  document.querySelectorAll("#energyRow .chip").forEach((c) =>
+    c.addEventListener("click", () => { checkinDraft.energy = c.getAttribute("data-energy"); renderCheckin(); }));
+  $("checkinBtn").addEventListener("click", saveCheckin);
+  $("sosGoalBtn").addEventListener("click", () => { showView("growth"); $("goalInput").focus(); });
+  $("reminderSave").addEventListener("click", () => {
+    state.sosReminder = $("reminderInput").value.trim().slice(0, 200);
+    save(); renderSosAnchor();
+    $("reminderSaved").textContent = t("reminderSaved");
+    chime([659.25]); buzz(15);
+  });
   $("sosQuickBtn").addEventListener("click", () => showView("support"));
   $("setbackQuickBtn").addEventListener("click", () => openModal("setbackModal"));
   document.querySelectorAll("[data-focus]").forEach((b) =>
@@ -802,7 +958,7 @@ function init() {
     state.personalGoal = $("goalInput").value.trim().slice(0, 120);
     state.intentions[today()] = $("intentionInput").value.trim().slice(0, 120);
     dayRecord(today()).checkin = true; save();
-    $("goalSaved").textContent = t("goalSaved"); chime([659.25]); buzz(15);
+    $("goalSaved").textContent = t("goalSaved"); chime([659.25]); buzz(15); renderSosAnchor();
   });
   $("muteBtn").addEventListener("click", () => {
     state.muted = !state.muted; save(); renderProfile();
@@ -886,7 +1042,8 @@ function init() {
   if (action === "sos") showView("support");
   if (action === "plant" && state.unplanted > 0) setTimeout(plantOne, 600);
 
-  if (state.onboarded) { dayRecord(today()).checkin = true; save(); }
+  /* Note: merely opening the app does not mark a check-in anymore —
+     the daily check-in button does, so the calendar stays honest. */
   if (!state.onboarded) openModal("welcomeModal");
 
   collectEarned();
@@ -898,7 +1055,7 @@ function init() {
   setInterval(() => { collectEarned(); renderDashboard(); }, 1000);
   setInterval(() => { maybeNotifyTreeReady(); maybeDailyNote(); }, 60000);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) { collectEarned(); renderAll(false); maybeNotifyTreeReady(); }
+    if (!document.hidden) { checkinDraft = { mood: null, energy: null }; collectEarned(); renderAll(false); maybeNotifyTreeReady(); }
   });
 
   if ("serviceWorker" in navigator) {

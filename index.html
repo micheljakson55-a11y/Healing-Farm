@@ -67,6 +67,9 @@
               <path class="hill hill-mid" d="M0 178 Q110 132 225 168 T400 160 V240 H0 Z"/>
               <path class="hill hill-front" d="M0 208 Q130 172 260 198 T400 194 V240 H0 Z"/>
             </svg>
+            <svg class="farm-path" id="farmPath" viewBox="0 0 400 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true" hidden><path d="M196 240 C 186 214, 214 204, 202 182 C 192 164, 206 154, 200 138" fill="none" stroke="#C99A63" stroke-width="13" stroke-linecap="round" opacity=".45"/><path d="M196 240 C 186 214, 214 204, 202 182 C 192 164, 206 154, 200 138" fill="none" stroke="#e3c493" stroke-width="7" stroke-linecap="round" stroke-dasharray="2 9" opacity=".7"/></svg>
+            <div class="stones" id="stones" aria-hidden="true"></div>
+            <div class="grass" id="grass" aria-hidden="true"></div>
             <div class="birds" id="birds" aria-hidden="true" hidden><span>⌒</span><span>⌒</span><span>⌒</span></div>
             <div class="pond" id="pond" aria-hidden="true" hidden></div>
             <div class="bench" id="bench" aria-hidden="true" hidden>🪑</div>
@@ -100,8 +103,26 @@
               <div><dt data-i18n="bestStreak">Best streak</dt><dd id="bestText">—</dd></div>
               <div><dt data-i18n="virtualBalance">Virtual balance</dt><dd id="balanceText">$0.00</dd></div>
             </dl>
+            <section class="checkin" aria-labelledby="checkinTitle">
+              <div class="panel-head"><h3 id="checkinTitle" data-i18n="checkinTitle">Daily check-in</h3><span class="soft-count" id="checkinStreakBadge" hidden></span></div>
+              <p class="muted" id="checkinText" data-i18n="checkinText">A small honest moment. It never changes your tree timer.</p>
+              <p class="checkin-label" data-i18n="checkinMood">How is your mood?</p>
+              <div class="chip-row" id="moodRow" role="group" data-i18n-aria="checkinMood" aria-label="How is your mood?">
+                <button type="button" class="chip" data-mood="low" aria-pressed="false">🌧️ <span data-i18n="moodLow">Low</span></button>
+                <button type="button" class="chip" data-mood="okay" aria-pressed="false">⛅ <span data-i18n="moodOkay">Okay</span></button>
+                <button type="button" class="chip" data-mood="good" aria-pressed="false">🌤️ <span data-i18n="moodGood">Good</span></button>
+                <button type="button" class="chip" data-mood="great" aria-pressed="false">☀️ <span data-i18n="moodGreat">Great</span></button>
+              </div>
+              <p class="checkin-label" data-i18n="checkinEnergy">Energy</p>
+              <div class="chip-row" id="energyRow" role="group" data-i18n-aria="checkinEnergy" aria-label="Energy">
+                <button type="button" class="chip" data-energy="low" aria-pressed="false">🪫 <span data-i18n="energyLow">Low</span></button>
+                <button type="button" class="chip" data-energy="mid" aria-pressed="false">🌿 <span data-i18n="energyMid">Steady</span></button>
+                <button type="button" class="chip" data-energy="high" aria-pressed="false">⚡ <span data-i18n="energyHigh">High</span></button>
+              </div>
+              <button class="btn btn-soft btn-block" id="checkinBtn" type="button" data-i18n="checkinBtn">Check in for today</button>
+            </section>
             <div class="button-row support-quick">
-              <button class="btn btn-soft" id="sosQuickBtn" type="button" data-i18n="sosBtn">Emergency SOS</button>
+              <button class="btn btn-ghost" id="sosQuickBtn" type="button" data-i18n="sosBtn">Emergency SOS</button>
               <button class="btn btn-ghost" id="setbackQuickBtn" type="button" data-i18n="setbackLink">I had a setback</button>
             </div>
           </div>
@@ -123,6 +144,19 @@
             <div><dt data-i18n="treesThisWeek">Trees planted</dt><dd id="weekTrees">0</dd></div>
             <div><dt data-i18n="activeDays">Active days</dt><dd id="weekDays">0</dd></div>
           </dl>
+        </section>
+        <section class="panel" aria-labelledby="consistencyTitle">
+          <h2 id="consistencyTitle" data-i18n="consistencyTitle">Consistency</h2>
+          <dl class="stat-row">
+            <div><dt data-i18n="consistency7">Habit days · 7 days</dt><dd id="consistency7">0/7</dd></div>
+            <div><dt data-i18n="consistency30">Habit days · 30 days</dt><dd id="consistency30">0/30</dd></div>
+            <div><dt data-i18n="checkinStreak">Check-in streak</dt><dd id="checkinStreak">0</dd></div>
+          </dl>
+          <div class="next-milestone">
+            <div class="next-head"><span data-i18n="nextMilestoneTitle">Next milestone</span><strong id="nextMilestonePct"></strong></div>
+            <p id="nextMilestoneText"></p>
+            <div class="progress" role="progressbar" data-i18n-aria="nextMilestoneTitle" aria-label="Next milestone" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="nextMilestoneWrap"><div class="progress-fill" id="nextMilestoneFill"></div></div>
+          </div>
         </section>
         <div class="threshold panel">
           <div class="next-head"><span id="thresholdTitle"></span><strong id="thresholdPct">0%</strong></div>
@@ -155,6 +189,17 @@
           <section class="panel sos-panel" data-support="sos" aria-labelledby="sosTitle">
             <h2 id="sosTitle" data-i18n="sosTitle">Urge SOS</h2>
             <p class="muted" data-i18n="sosText">Urges rise and fall like waves. Breathe with the circle for about a minute.</p>
+            <div class="sos-anchor">
+              <p class="checkin-label" data-i18n="sosGoalTitle">Your goal</p>
+              <p id="sosGoalText"></p>
+              <button class="btn btn-ghost btn-block" id="sosGoalBtn" type="button" data-i18n="sosGoalSet" hidden>Set my goal</button>
+              <p class="checkin-label" data-i18n="sosReminderTitle">A reminder from you, to you</p>
+              <p id="sosReminderText" class="sos-reminder"></p>
+              <label class="sr-only" for="reminderInput" data-i18n="sosReminderTitle">A reminder from you, to you</label>
+              <textarea id="reminderInput" rows="2" maxlength="200" data-i18n-placeholder="reminderPlaceholder" placeholder="e.g. This urge will pass."></textarea>
+              <button class="btn btn-soft btn-block" id="reminderSave" type="button" data-i18n="reminderSave">Save reminder</button>
+              <p class="hint" id="reminderSaved" role="status"></p>
+            </div>
             <div class="breath-wrap">
               <div class="breath-circle" id="breathCircle" aria-hidden="true"><span>🌿</span></div>
               <p id="breathText" aria-live="polite"></p>
@@ -332,6 +377,11 @@
       <p class="eyebrow" data-i18n="welcomeEyebrow">Welcome</p>
       <h2 id="welcomeTitle" data-i18n="welcomeTitle">Welcome to Healing Farm</h2>
       <p data-i18n="welcomeText">Grow a peaceful farm through consistency.</p>
+      <ul class="welcome-how">
+        <li data-i18n="welcomeHow1">🌳 Every 3 clean hours earns one tree to plant.</li>
+        <li data-i18n="welcomeHow2">💚 Each tree adds $0.05 virtual — a symbol of progress, not real money.</li>
+        <li data-i18n="welcomeHow3">🌱 Recovery, personal growth, or both — setbacks never erase your forest.</li>
+      </ul>
       <p><strong data-i18n="focusAskTitle">What brings you to Healing Farm?</strong></p>
       <div class="choice-row" role="group" aria-labelledby="welcomeTitle">
         <button class="btn btn-soft choice" type="button" data-focus-choice="recovery" data-i18n="focusRecovery">Recovery &amp; Rebuilding</button>
