@@ -1,6 +1,7 @@
 "use strict";
 /* Healing Farm service worker — caches the app shell for offline use. */
-const CACHE = "healing-farm-v5";
+const CACHE = "healing-farm-v6";
+const FONT_CACHE = "healing-farm-fonts-v1";
 const SHELL = [
   "./",
   "./index.html",
@@ -21,7 +22,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== FONT_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -30,7 +31,31 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // cross-origin goes to network
+
+  // Google Fonts: runtime-cache so typography survives offline after the
+  // first online visit. CSS is stale-while-revalidate (it can change);
+  // font files are immutable, so cache-first. Never precached, so a
+  // first visit offline still installs and runs on system fallbacks.
+  if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
+    event.respondWith(
+      caches.open(FONT_CACHE).then((cache) =>
+        cache.match(req).then((cached) => {
+          // Always refresh in the background; serve the cache immediately
+          // when present (stale-while-revalidate for both CSS and files).
+          const network = fetch(req)
+            .then((res) => {
+              if (res.ok || res.type === "opaque") cache.put(req, res.clone());
+              return res;
+            })
+            .catch(() => cached);
+          return cached || network;
+        })
+      )
+    );
+    return;
+  }
+
+  if (url.origin !== self.location.origin) return; // other cross-origin goes to network
 
   // Navigations: network first, fall back to cached shell offline.
   if (req.mode === "navigate") {

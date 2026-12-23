@@ -1,11 +1,14 @@
 /* Healing Farm — premium minimalist wellness + cozy illustrated farm.
    Palette: cream #F5F2E9 · sage #DDE8D5 · leaf #78966C · forest #354B3A · beige #C99A63
-   Fonts: local system stacks only (no external font loading). */
+   Fonts: Google Fonts — DM Serif Display (headings), Manrope (UI),
+   IBM Plex Sans Arabic (Arabic) — each with system fallbacks so the
+   app stays fully readable offline or if the fonts fail to load. */
 :root{
   --cream:#F5F2E9; --sage:#DDE8D5; --leaf:#78966C; --forest:#354B3A; --beige:#C99A63;
   --ink:#2c3a2f; --muted:#66755f; --line:#e2ddcd; --card:#fffdf6;
-  --serif:"DM Serif Display",Georgia,"Iowan Old Style","Times New Roman",serif;
-  --sans:Manrope,Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --serif:"DM Serif Display","IBM Plex Sans Arabic",Georgia,"Iowan Old Style","Times New Roman",serif;
+  --sans:Manrope,"IBM Plex Sans Arabic",Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --arabic:"IBM Plex Sans Arabic",Manrope,"Segoe UI",Tahoma,system-ui,-apple-system,Arial,sans-serif;
   --radius:18px; --shadow:0 10px 30px rgba(53,75,58,.10);
 }
 *{box-sizing:border-box}
@@ -163,8 +166,14 @@ textarea{resize:vertical}
 }
 
 /* ===== Stage 2: i18n/RTL, 5-section nav, farm evolution, polish ===== */
-html[dir="rtl"] body{font-family:"Segoe UI",Tahoma,system-ui,-apple-system,Arial,sans-serif}
-html[dir="rtl"] h1,html[dir="rtl"] h2{font-family:Georgia,"Traditional Arabic","Segoe UI",serif;letter-spacing:0}
+/* Arabic: IBM Plex Sans Arabic throughout (DM Serif/Manrope have no Arabic
+   glyphs); headings use its bold weight as the Arabic heading face. */
+html[lang="ar"] body,html[dir="rtl"] body{font-family:var(--arabic)}
+html[lang="ar"] h1,html[lang="ar"] h2,
+html[dir="rtl"] h1,html[dir="rtl"] h2{font-family:var(--arabic);font-weight:700;letter-spacing:0}
+html[lang="ar"] .tree-total strong,html[lang="ar"] .stat-row dd,
+html[lang="ar"] .metric strong,html[lang="ar"] .timer,
+html[lang="ar"] .big-balance{font-family:var(--arabic);font-weight:700}
 html[dir="rtl"] .eyebrow{letter-spacing:.04em}
 .skip-link{inset-inline-start:12px}
 .sun-moon{inset-inline-end:34px;right:auto}
