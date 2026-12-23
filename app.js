@@ -2,8 +2,9 @@
 /* =====================================================================
    Healing Farm — premium wellness farm. Vanilla JS, no build step.
    ARCHITECTURE (for the owner, kept deliberately simple):
-   - index.html  : all screens (Farm / Progress / Support / Daily Growth /
-                   Profile) as sections; only one visible at a time.
+   - index.html  : 4 destinations (Farm / Community / Play / More);
+                   More holds Progress / Daily Growth / Support /
+                   Journal / Profile as sub-tabs.
    - i18n.js     : every interface text in 6 languages (en/ar/es/fr/pt/de).
    - styles.css  : palette, layout, farm scenery, RTL rules.
    - app.js      : this file — state, timer, rendering, interactions.
@@ -16,10 +17,15 @@
    and not a guaranteed payout, until real payment infrastructure exists.
    SETBACKS reset only the current streak. Trees, balance, journal and
    history are always preserved — that is the heart of the product.
+   PLACEMENT vs PROGRESS: a tree is EARNED by time into the inventory
+   (balance counts earned trees, planted or not), then PLANTED wherever
+   the user taps. Moving a tree changes only its x/y — never the count,
+   never the balance.
    FUTURE HOOKS (not implemented, do not pretend otherwise): accounts /
-   cloud sync, Healing Farm Plus subscriptions, and optional rewarded
-   ads — see REWARDED_ADS below. Essential support must stay free and
-   must never be interrupted by ads.
+   cloud sync, the Gathering Grove community chat, Healing Farm Plus
+   subscriptions, and optional rewarded ads — see COMMUNITY_CONFIG and
+   REWARDED_ADS below. Essential support must stay free and must never
+   be interrupted by ads.
    ===================================================================== */
 
 /* ===== Change this one line to your real donation page ===== */
@@ -38,6 +44,21 @@ const THRESHOLD = 5.00;              // intended future withdrawal threshold
    only, never during SOS, never guilt-based, support stays free. */
 const REWARDED_ADS_ENABLED = false;
 function maybeProtectStreakWithAd() { return false; } // future hook only
+/* COMMUNITY + ACCOUNTS — architecture prep ONLY, nothing is connected.
+   The Gathering Grove (English / Arabic / Spanish group chat) and
+   optional accounts need a backend. Planned: Supabase (auth, Postgres,
+   realtime) with Row Level Security so users can only read/write what
+   they should; profiles table; messages with reactions/replies;
+   reports + blocks tables; moderator role; spam rate-limits.
+   Rollout: enable ONE language grove first, validate auth/moderation/
+   messaging with a small group, then open the other two. The UI shows
+   all three groves from the start but must never simulate messages.
+   Anonymous farm stays fully local; on sign-up, migrate local progress
+   once (idempotent merge keyed by tree plantedAt+spot) so no tree or
+   reward is duplicated or lost. When connecting: put ONLY the public
+   anon key + project URL here; privileged/service keys must NEVER be
+   in frontend code. */
+const COMMUNITY_CONFIG = { enabled: false, provider: "supabase", url: "", anonKey: "" };
 const STORE_KEY = "healingFarmV1";   // same key as before: old progress migrates
 const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const SUPPORTED = ["en","ar","es","fr","pt","de"];
@@ -131,11 +152,17 @@ function defaultState() {
     intentions: {},            // date -> text
     plusInterest: false,
     journalMilestones: [],     // milestone ids already auto-journaled
-    checkins: {},              // "2026-12-23": {mood, energy, ts} daily check-in
+    checkins: {},              // "2026-12-23": {mood, note, ts} (older: energy) daily check-in
     sosReminder: "",           // user's own encouraging words, shown in SOS
+    communityInterest: false,  // local-only Grove interest flag
   };
 }
 
+function legacyTreePos(plot) {
+  const r1 = seeded(plot + 1), r2 = seeded(plot + 97);
+  const depth = 0.15 + r2 * 0.8;
+  return { x: 4 + r1 * 92, y: 2 + (1 - depth) * 52 };
+}
 let state = loadState();
 let deferredInstallPrompt = null;
 let breathTimers = [];
@@ -152,11 +179,21 @@ function loadState() {
     // Migrate older versions: fold waiting/golden trees into `unplanted`,
     // keep every planted tree, streak, and settings. Balance = trees x $0.05.
     s.unplanted = (old.unplanted || 0) + (old.unplantedGolden || 0);
-    s.trees = (old.trees || []).map((t, i) => ({
-      plot: typeof t.plot === "number" ? t.plot : i,
-      species: t.species || "oak",
-      plantedAt: t.plantedAt || Date.now(),
-    }));
+    s.trees = (old.trees || []).map((t, i) => {
+      const plot = typeof t.plot === "number" ? t.plot : i;
+      // Existing auto-placed trees keep exactly where they were: their
+      // seeded position becomes their stored x/y on first migration.
+      const legacy = legacyTreePos(plot);
+      return {
+        plot,
+        spot: typeof t.spot === "number" ? t.spot : null,
+        x: typeof t.x === "number" ? t.x : legacy.x,
+        y: typeof t.y === "number" ? t.y : legacy.y,
+        species: t.species || "oak",
+        plantedAt: t.plantedAt || Date.now(),
+      };
+    });
+    s.communityInterest = !!old.communityInterest;
     if (!s.history || typeof s.history !== "object") s.history = {};
     if (!s.growth || typeof s.growth !== "object") s.growth = {};
     if (!Array.isArray(s.journal)) s.journal = [];
@@ -194,7 +231,8 @@ function dayRecord(key) {
 }
 function streakMs() { return state.streakStart ? Math.max(0, Date.now() - state.streakStart) : 0; }
 function bestMs() { return Math.max(state.bestStreakMs || 0, streakMs()); }
-function balance() { return state.trees.length * TREE_VALUE; }
+function earnedTrees() { return state.trees.length + state.unplanted; }
+function balance() { return earnedTrees() * TREE_VALUE; } // earned, planted or not
 function money(v) {
   try { return new Intl.NumberFormat(lang, { style: "currency", currency: "USD" }).format(v); }
   catch (e) { return "$" + v.toFixed(2); }
@@ -213,7 +251,7 @@ function fmtCountdown(ms) {
   return num(m) + t("unitM") + " " + num(ss) + t("unitS");
 }
 function stage() {
-  const n = state.trees.length;
+  const n = earnedTrees();
   if (n >= 75) return { key: "stageForest", name: t("stageForest"), next: null };
   if (n >= 25) return { key: "stageFlourishing", name: t("stageFlourishing"), next: 75 };
   if (n >= 5) return { key: "stageGrowing", name: t("stageGrowing"), next: 25 };
@@ -289,9 +327,24 @@ const TREE_ART = [
   ["#5d8260", "#8a6844"], ["#78966C", "#7a5a3c"], ["#4f7355", "#8a6844"],
   ["#93b184", "#966f47"], ["#6d9a72", "#7a5a3c"], ["#a8bf97", "#8a6844"],
 ];
-function treeSVG(i, size, species) {
+function treeStage(plantedAt) {
+  const ageDays = (Date.now() - plantedAt) / (24 * HOUR);
+  if (ageDays < 1) return { name: "sapling", scale: 0.45 };
+  if (ageDays < 3) return { name: "young", scale: 0.65 };
+  if (ageDays < 7) return { name: "developing", scale: 0.85 };
+  return { name: "mature", scale: 1 };
+}
+function treeSVG(i, size, species, stageName) {
   const [canopy, trunk] = TREE_ART[i % TREE_ART.length];
   let body;
+  if (stageName === "sapling") {
+    // Distinct sprout: stem + two young leaves.
+    body = '<path d="M20 58 V34" stroke="#5d8260" stroke-width="3.5" stroke-linecap="round"/>'
+      + '<path d="M20 40 Q6 38 5 24 Q19 25 20 40Z" fill="#93b184"/>'
+      + '<path d="M20 34 Q34 32 35 18 Q21 19 20 34Z" fill="#78966C"/>'
+      + '<ellipse cx="20" cy="58" rx="9" ry="3" fill="#D8B98C" opacity=".8"/>';
+    return '<svg width="' + size + '" height="' + Math.round(size * 1.5) + '" viewBox="0 0 40 60" aria-hidden="true">' + body + '</svg>';
+  }
   if (species === "pine") {
     body = '<path d="M20 2 L34 30 H27 L38 50 H2 L13 30 H6 Z" fill="#4f7355"/>';
   } else if (species === "blossom") {
@@ -303,20 +356,89 @@ function treeSVG(i, size, species) {
     + body + '<rect x="17.5" y="38" width="5" height="18" rx="2" fill="' + trunk + '"/></svg>';
 }
 
-function plantOne() {
-  if (state.unplanted <= 0) return false;
+/* ---------- interactive planting ----------
+   Earning and placement are separate: collectEarned() adds to the
+   inventory (balance already counts it); planting consumes one
+   inventory tree and stores where the user chose to put it. Moving a
+   planted tree changes only x/y/spot — count and balance untouched. */
+const SPOTS = (() => {
+  const spots = [];
+  const rows = [5, 16, 27, 38, 49];
+  rows.forEach((y, r) => {
+    for (let c = 0; c < 8; c++) {
+      spots.push({ id: r * 8 + c, x: 8 + c * 12 + (r % 2 ? 5 : 0), y });
+    }
+  });
+  return spots;
+})();
+let placement = { mode: null, treeIndex: null }; // mode: null | "plant" | "move"
+function spotOccupied(spot, exceptIndex) {
+  return state.trees.some((t, i) => i !== exceptIndex &&
+    (t.spot === spot.id || (Math.abs(t.x - spot.x) < 7 && Math.abs(t.y - spot.y) < 8)));
+}
+function emptySpots(exceptIndex) { return SPOTS.filter((sp) => !spotOccupied(sp, exceptIndex)); }
+function renderSpots() {
+  const field = $("spotField");
+  const showForPlant = state.unplanted > 0;
+  const showForMove = placement.mode === "move" && placement.treeIndex !== null;
+  field.innerHTML = "";
+  field.hidden = !(showForPlant || showForMove);
+  if (field.hidden) return;
+  field.classList.toggle("is-placing", placement.mode === "plant" || showForMove);
+  emptySpots(showForMove ? placement.treeIndex : -1).forEach((spot) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "plant-spot";
+    b.style.left = spot.x + "%";
+    b.style.bottom = spot.y + "%";
+    b.style.zIndex = String(Math.round((1 - spot.y / 62) * 100) + 1);
+    b.setAttribute("aria-label", t("plantChooseSpot"));
+    b.innerHTML = "<span aria-hidden=\"true\">＋</span>";
+    b.addEventListener("click", () => {
+      if (showForMove) moveTreeTo(spot); else plantAt(spot);
+    });
+    field.appendChild(b);
+  });
+}
+function plantAt(spot) {
+  if (state.unplanted <= 0 || spotOccupied(spot, -1)) return false;
+  const balanceBefore = balance();
   const used = new Set(state.trees.map((t) => t.plot));
   let plot = 0; while (used.has(plot)) plot += 1;
-  state.trees.push({ plot, species: state.treeVariety || "oak", plantedAt: Date.now() });
-  state.unplanted -= 1;
+  state.trees.push({ plot, spot: spot.id, x: spot.x, y: spot.y,
+    species: state.treeVariety || "oak", plantedAt: Date.now() });
+  state.unplanted -= 1; // placement consumes inventory; balance unchanged
+  console.assert(balance() === balanceBefore, "planting must not change balance");
   const rec = dayRecord(today()); rec.planted += 1; rec.checkin = true;
+  if (state.unplanted <= 0) placement = { mode: null, treeIndex: null };
   save();
   renderFarm(true); renderDashboard(); renderProgress();
   chime([523.25, 659.25, 783.99, 1046.5]); buzz([30, 40, 30]); leaves();
-  toast("🌳 " + t(CONGRATS[state.trees.length % CONGRATS.length]) + " " + t("plantedToast", { amount: money(balance()) }));
+  toast("🌳 " + t(CONGRATS[earnedTrees() % CONGRATS.length]) + " " + t("plantedToast", { amount: money(balance()) }));
   maybeJournalMilestones();
   return true;
 }
+function moveTreeTo(spot) {
+  const i = placement.treeIndex;
+  if (i === null || !state.trees[i] || spotOccupied(spot, i)) return false;
+  const countBefore = earnedTrees(), balanceBefore = balance();
+  state.trees[i].spot = spot.id; state.trees[i].x = spot.x; state.trees[i].y = spot.y;
+  placement = { mode: null, treeIndex: null };
+  console.assert(earnedTrees() === countBefore && balance() === balanceBefore,
+    "moving a tree must never create a tree or change balance");
+  save();
+  renderFarm(false); renderDashboard();
+  chime([659.25, 783.99]); buzz(25);
+  toast(t("movedToast"));
+  return true;
+}
+function enterPlantMode() {
+  if (state.unplanted <= 0) return;
+  placement = { mode: placement.mode === "plant" ? null : "plant", treeIndex: null };
+  renderFarm(false); renderDashboard();
+  if (placement.mode === "plant") $("farmScene").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
+}
+function plantOne() { enterPlantMode(); } // legacy entry (button + deep link)
 
 function startStreak(headStartMs) {
   const now = Date.now(), elapsed = headStartMs || 0;
@@ -435,22 +557,33 @@ function renderFarm(justPlanted) {
   }
   // Every tree appears; beyond 140, older trees form a denser backdrop row.
   const visible = state.trees.slice(-140);
+  const offset = state.trees.length - visible.length;
   visible.forEach((t, idx) => {
-    const r1 = seeded(t.plot + 1), r2 = seeded(t.plot + 97), r3 = seeded(t.plot + 193);
-    const depth = 0.15 + r2 * 0.8;                    // 0 back → 1 front
+    const r3 = seeded(t.plot + 193);
+    const depth = Math.min(1, Math.max(0.05, 1 - t.y / 58)); // front = low y
     const el = document.createElement("div");
-    el.className = "farm-tree" + (justPlanted && idx === visible.length - 1 && Date.now() - t.plantedAt < 2000 ? " grow" : "");
-    el.style.left = (4 + r1 * 92) + "%";
-    el.style.bottom = (2 + (1 - depth) * 52) + "%";
+    el.className = "farm-tree" + (justPlanted && Date.now() - t.plantedAt < 2000 ? " grow" : "");
+    el.style.left = t.x + "%";
+    el.style.bottom = t.y + "%";
     el.style.zIndex = String(Math.round(depth * 100));
-    // Trees mature over days: a freshly planted tree is a small sapling
-    // and reaches full size after about a week. Age only affects looks.
-    const ageDays = (Date.now() - t.plantedAt) / (24 * HOUR);
-    const maturity = ageDays < 1 ? 0.55 : ageDays < 3 ? 0.75 : ageDays < 7 ? 0.9 : 1;
-    if (maturity < 1) el.classList.add("sapling");
-    el.innerHTML = treeSVG(t.plot, Math.round((30 + depth * 44 + r3 * 10) * maturity), t.species);
+    // Distinct growth stages by age: sapling → young → developing → mature.
+    const stageInfo = treeStage(t.plantedAt);
+    el.classList.add("tree-" + stageInfo.name);
+    el.innerHTML = treeSVG(t.plot, Math.round((30 + depth * 44 + r3 * 10) * stageInfo.scale), t.species, stageInfo.name);
+    if (placement.mode === "move") {
+      const realIndex = offset + idx;
+      el.classList.add("move-selectable");
+      if (placement.treeIndex === realIndex) el.classList.add("is-selected");
+      el.setAttribute("role", "button");
+      el.setAttribute("tabindex", "0");
+      el.setAttribute("aria-label", t("moveChooseTree"));
+      const pick = () => { placement.treeIndex = realIndex; renderFarm(false); renderDashboard(); };
+      el.addEventListener("click", pick);
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    }
     field.appendChild(el);
   });
+  renderSpots();
 
   const flowers = $("flowers");
   flowers.innerHTML = "";
@@ -472,7 +605,18 @@ function renderDashboard() {
   $("bestText").textContent = bestMs() > 0 ? fmtDuration(bestMs()) : "—";
   $("balanceText").textContent = money(balance());
   const btn = $("plantBtn");
-  btn.textContent = t("plantBtn", { amount: money(TREE_VALUE) });
+  btn.textContent = placement.mode === "plant" ? t("plantCancel") : t("plantBtn");
+  $("inventoryCount").textContent = state.unplanted > 0
+    ? t("inventoryCount", { n: num(state.unplanted) }) : t("inventoryEmpty");
+  const hint = $("placementHint");
+  const hintText = placement.mode === "plant" ? t("plantChooseSpot")
+    : placement.mode === "move" ? t(placement.treeIndex === null ? "moveChooseTree" : "moveChooseSpot") : "";
+  hint.hidden = !hintText; hint.textContent = hintText;
+  $("moveBtn").disabled = state.trees.length === 0;
+  $("moveBtn").textContent = placement.mode === "move" ? t("moveCancel") : t("moveTree");
+  const cancelBtn = $("placementCancelBtn");
+  cancelBtn.hidden = placement.mode === null;
+  cancelBtn.textContent = placement.mode === "move" ? t("moveCancel") : t("plantCancel");
   if (!state.onboarded) {
     btn.disabled = true; btn.classList.remove("ready");
     $("plantNote").textContent = t("plantNoteBegin");
@@ -498,7 +642,7 @@ function renderDashboard() {
    One honest moment per day: mood + energy. Stored per-day, shown on the
    calendar (check-in dot) and in Progress consistency. It NEVER touches
    the tree timer, streak, or balance. */
-let checkinDraft = { mood: null, energy: null };
+let checkinDraft = { mood: null, note: null };
 function checkinStreakDays() {
   let streak = 0;
   const d = new Date();
@@ -508,17 +652,15 @@ function checkinStreakDays() {
 }
 function renderCheckin() {
   const rec = state.checkins[today()];
-  if (rec && checkinDraft.mood === null && checkinDraft.energy === null) {
-    checkinDraft = { mood: rec.mood, energy: rec.energy };
+  if (rec && checkinDraft.mood === null && checkinDraft.note === null) {
+    checkinDraft = { mood: rec.mood, note: rec.note || "" };
   }
   document.querySelectorAll("#moodRow .chip").forEach((c) => {
     const on = c.getAttribute("data-mood") === checkinDraft.mood;
     c.classList.toggle("is-chosen", on); c.setAttribute("aria-pressed", String(on));
   });
-  document.querySelectorAll("#energyRow .chip").forEach((c) => {
-    const on = c.getAttribute("data-energy") === checkinDraft.energy;
-    c.classList.toggle("is-chosen", on); c.setAttribute("aria-pressed", String(on));
-  });
+  const noteEl = $("checkinNote");
+  if (document.activeElement !== noteEl) noteEl.value = checkinDraft.note || (rec && rec.note) || "";
   $("checkinText").textContent = rec ? t("checkinDone") : t("checkinText");
   $("checkinBtn").textContent = rec ? t("checkinUpdate") : t("checkinBtn");
   const streak = checkinStreakDays();
@@ -527,7 +669,10 @@ function renderCheckin() {
   badge.textContent = "💚 " + t("checkinStreakDays", { n: num(streak) });
 }
 function saveCheckin() {
-  state.checkins[today()] = { mood: checkinDraft.mood, energy: checkinDraft.energy, ts: Date.now() };
+  const prev = state.checkins[today()] || {};
+  state.checkins[today()] = { mood: checkinDraft.mood,
+    note: ($("checkinNote").value || "").trim().slice(0, 140),
+    energy: prev.energy, ts: Date.now() }; // energy preserved from older records
   dayRecord(today()).checkin = true;
   save(); renderCheckin(); renderProgress();
   chime([659.25, 783.99]); buzz(20); leaves();
@@ -576,12 +721,12 @@ function renderGrowth() {
 /* Each milestone also carries current/target numbers so Progress can
    show "next milestone" progress, not just locked/unlocked. */
 const MILESTONES = [
-  { badge: "🌱", titleKey: "msFirstTree", descKey: "msFirstTreeD", test: () => state.trees.length >= 1 , current: () => state.trees.length, target: 1 },
-  { badge: "🌿", titleKey: "msGrowing", descKey: "msGrowingD", test: () => state.trees.length >= 5 , current: () => state.trees.length, target: 5 },
-  { badge: "🌳", titleKey: "msTen", descKey: "msTenD", test: () => state.trees.length >= 10 , current: () => state.trees.length, target: 10 },
-  { badge: "🌸", titleKey: "msFlourishing", descKey: "msFlourishingD", test: () => state.trees.length >= 25 , current: () => state.trees.length, target: 25 },
-  { badge: "🌲", titleKey: "msFifty", descKey: "msFiftyD", test: () => state.trees.length >= 50 , current: () => state.trees.length, target: 50 },
-  { badge: "🏞️", titleKey: "msForest", descKey: "msForestD", test: () => state.trees.length >= 75 , current: () => state.trees.length, target: 75 },
+  { badge: "🌱", titleKey: "msFirstTree", descKey: "msFirstTreeD", test: () => earnedTrees() >= 1 , current: () => earnedTrees(), target: 1 },
+  { badge: "🌿", titleKey: "msGrowing", descKey: "msGrowingD", test: () => earnedTrees() >= 5 , current: () => earnedTrees(), target: 5 },
+  { badge: "🌳", titleKey: "msTen", descKey: "msTenD", test: () => earnedTrees() >= 10 , current: () => earnedTrees(), target: 10 },
+  { badge: "🌸", titleKey: "msFlourishing", descKey: "msFlourishingD", test: () => earnedTrees() >= 25 , current: () => earnedTrees(), target: 25 },
+  { badge: "🌲", titleKey: "msFifty", descKey: "msFiftyD", test: () => earnedTrees() >= 50 , current: () => earnedTrees(), target: 50 },
+  { badge: "🏞️", titleKey: "msForest", descKey: "msForestD", test: () => earnedTrees() >= 75 , current: () => earnedTrees(), target: 75 },
   { badge: "☀️", titleKey: "msDay", descKey: "msDayD", test: () => bestMs() >= 24 * HOUR , current: () => Math.floor(bestMs()/HOUR), target: 24 },
   { badge: "🌙", titleKey: "msThreeDays", descKey: "msThreeDaysD", test: () => bestMs() >= 72 * HOUR , current: () => Math.floor(bestMs()/HOUR), target: 72 },
   { badge: "⭐", titleKey: "msWeek", descKey: "msWeekD", test: () => bestMs() >= 168 * HOUR , current: () => Math.floor(bestMs()/HOUR), target: 168 },
@@ -590,7 +735,7 @@ const MILESTONES = [
   { badge: "🎉", titleKey: "msThreshold", descKey: "msThresholdD", test: () => balance() >= THRESHOLD , current: () => Math.round(balance()*100), target: 500 },
 ];
 function renderProgress() {
-  $("pTrees").textContent = num(state.trees.length);
+  $("pTrees").textContent = num(earnedTrees());
   $("pStage").textContent = t("stageSuffix", { stage: stage().name });
   $("pStreak").textContent = fmtDuration(streakMs());
   $("pBest").textContent = t("bestStreak") + ": " + (bestMs() > 0 ? fmtDuration(bestMs()) : "—");
@@ -820,11 +965,11 @@ function renderProfile() {
 
 function renderAll(justPlanted) {
   renderFarm(justPlanted); renderDashboard(); renderCheckin(); renderGrowth(); renderSosAnchor();
-  renderProgress(); renderJournal(); renderProfile();
+  renderProgress(); renderJournal(); renderProfile(); renderCommunity();
   // Support ordering by focus: recovery -> SOS first; growth -> journal first.
   const stack = $("supportStack");
   if (stack) {
-    const order = state.focus === "growth" ? ["journal","sos","distract","setback"] : ["sos","distract","setback","journal"];
+    const order = ["sos","distract","setback"];
     order.forEach((kind) => {
       const el = stack.querySelector('[data-support="' + kind + '"]');
       if (el) stack.appendChild(el);
@@ -841,15 +986,15 @@ function setLanguage(code, manual) {
   if (!SUPPORTED.includes(code)) code = "en";
   lang = code;
   if (manual) { state.lang = code; save(); }
-  applyI18n(); renderAll(false); renderDistract();
+  applyI18n(); renderAll(false); renderDistract(); renderGames();
   if (!$("installBtn").hidden) $("installBtn").textContent = t("installBtn");
 }
 const JOURNAL_MILESTONES = [
-  { id: "first", key: "jmFirst", test: () => state.trees.length >= 1 },
-  { id: "t10", key: "jm10", test: () => state.trees.length >= 10 },
-  { id: "t25", key: "jm25", test: () => state.trees.length >= 25 },
-  { id: "t50", key: "jm50", test: () => state.trees.length >= 50 },
-  { id: "t100", key: "jm100", test: () => state.trees.length >= 100 },
+  { id: "first", key: "jmFirst", test: () => earnedTrees() >= 1 },
+  { id: "t10", key: "jm10", test: () => earnedTrees() >= 10 },
+  { id: "t25", key: "jm25", test: () => earnedTrees() >= 25 },
+  { id: "t50", key: "jm50", test: () => earnedTrees() >= 50 },
+  { id: "t100", key: "jm100", test: () => earnedTrees() >= 100 },
   { id: "week", key: "jmWeek", test: () => bestMs() >= 168 * HOUR },
 ];
 function maybeJournalMilestones() {
@@ -864,7 +1009,7 @@ function maybeJournalMilestones() {
   if (added) { save(); renderJournal(); }
 }
 async function shareFarm() {
-  const text = t("shareMsg", { n: num(state.trees.length), stage: stage().name });
+  const text = t("shareMsg", { n: num(earnedTrees()), stage: stage().name });
   try {
     if (navigator.share) { await navigator.share({ title: "Healing Farm", text, url: "https://healingfarm.pages.dev" }); return; }
     throw new Error("no share");
@@ -875,9 +1020,160 @@ async function shareFarm() {
   }
 }
 
+
+/* ---------- Play: Memory Garden + Puzzle Meadow ----------
+   Optional calm mini-games. They never affect trees, timer, or balance. */
+const MEMORY_FACES = ["🌸","🌻","🍎","🌿","🍓","🌳","🦋","🍄"];
+let memory = { diff: "medium", cards: [], open: [], matched: 0, moves: 0, startedAt: null, timer: null, seconds: 0, lock: false };
+function memoryPairs() { return memory.diff === "easy" ? 4 : memory.diff === "hard" ? 8 : 6; }
+function startMemory() {
+  clearInterval(memory.timer);
+  const faces = MEMORY_FACES.slice(0, memoryPairs());
+  const deck = faces.concat(faces).map((face, i) => ({ face, id: i, up: false, done: false }));
+  for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  memory = { ...memory, cards: deck, open: [], matched: 0, moves: 0, startedAt: null, seconds: 0, lock: false, timer: null };
+  $("memoryMsg").textContent = "";
+  renderMemory();
+}
+function renderMemory() {
+  const grid = $("memoryGrid");
+  grid.className = "memory-grid cols-" + (memoryPairs() <= 4 ? 4 : 4);
+  grid.innerHTML = "";
+  memory.cards.forEach((card, idx) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "memory-card" + (card.up || card.done ? " is-up" : "") + (card.done ? " is-done" : "");
+    b.textContent = card.up || card.done ? card.face : "🌱";
+    b.setAttribute("aria-label", card.up || card.done ? card.face : t("memoryCardAria"));
+    b.disabled = card.done;
+    b.addEventListener("click", () => flipMemory(idx));
+    grid.appendChild(b);
+  });
+  $("memoryStats").textContent = t("gameMoves", { n: num(memory.moves) }) + " · " + t("gameTime", { n: num(memory.seconds) });
+  document.querySelectorAll("[data-memory-diff]").forEach((c) =>
+    c.classList.toggle("is-chosen", c.getAttribute("data-memory-diff") === memory.diff));
+}
+function flipMemory(idx) {
+  const card = memory.cards[idx];
+  if (memory.lock || card.up || card.done) return;
+  if (!memory.startedAt) {
+    memory.startedAt = Date.now();
+    memory.timer = setInterval(() => { memory.seconds += 1; renderMemory(); }, 1000);
+  }
+  card.up = true;
+  memory.open.push(idx);
+  buzz(10);
+  if (memory.open.length === 2) {
+    memory.moves += 1;
+    const [a, b] = memory.open.map((i) => memory.cards[i]);
+    if (a.face === b.face) {
+      a.done = b.done = true; memory.matched += 1; memory.open = [];
+      chime([783.99, 1046.5]); buzz(20);
+      if (memory.matched === memoryPairs()) {
+        clearInterval(memory.timer);
+        $("memoryMsg").textContent = t("memoryWin", { moves: num(memory.moves) });
+        chime([523.25, 659.25, 783.99]); leaves();
+      }
+    } else {
+      memory.lock = true;
+      setTimeout(() => { a.up = b.up = false; memory.open = []; memory.lock = false; renderMemory(); }, REDUCED ? 350 : 750);
+    }
+  }
+  renderMemory();
+}
+
+const PUZZLE_FACES = ["☀️","🌳","🏡","🌻","🦋","🌸","🍎","🌿","💧","🐝","🌷","🦊","🍄","🌼","🪨","🌱"];
+let puzzle = { diff: "easy", tiles: [], selected: null, moves: 0, solved: false };
+function puzzleSize() { return puzzle.diff === "hard" ? 4 : 3; }
+function startPuzzle() {
+  const n = puzzleSize() * puzzleSize();
+  let tiles;
+  do {
+    tiles = Array.from({ length: n }, (_, i) => i);
+    for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [tiles[i], tiles[j]] = [tiles[j], tiles[i]]; }
+  } while (tiles.every((v, i) => v === i));
+  puzzle = { ...puzzle, tiles, selected: null, moves: 0, solved: false };
+  $("puzzleMsg").textContent = "";
+  renderPuzzle();
+}
+function renderPuzzle() {
+  const size = puzzleSize();
+  const grid = $("puzzleGrid");
+  grid.className = "puzzle-grid" + (puzzle.solved ? " is-solved" : "");
+  grid.style.gridTemplateColumns = "repeat(" + size + ", 1fr)";
+  grid.innerHTML = "";
+  puzzle.tiles.forEach((tile, idx) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "puzzle-tile" + (puzzle.selected === idx ? " is-selected" : "") + (tile === idx ? " is-home" : "");
+    // Each tile is a slice of one meadow scene: background position by
+    // its home cell, so the picture assembles as tiles come home.
+    const hx = tile % size, hy = Math.floor(tile / size);
+    b.style.backgroundPosition = (size === 1 ? 0 : (hx / (size - 1)) * 100) + "% " + (size === 1 ? 0 : (hy / (size - 1)) * 100) + "%";
+    b.style.backgroundSize = (size * 100) + "% " + (size * 100) + "%";
+    b.textContent = PUZZLE_FACES[tile % PUZZLE_FACES.length];
+    b.setAttribute("aria-label", t("puzzleTileAria"));
+    b.setAttribute("aria-pressed", String(puzzle.selected === idx));
+    b.addEventListener("click", () => tapPuzzle(idx));
+    grid.appendChild(b);
+  });
+  $("puzzleStats").textContent = t("gameMoves", { n: num(puzzle.moves) });
+  document.querySelectorAll("[data-puzzle-diff]").forEach((c) =>
+    c.classList.toggle("is-chosen", c.getAttribute("data-puzzle-diff") === puzzle.diff));
+}
+function tapPuzzle(idx) {
+  if (puzzle.solved) return;
+  if (puzzle.selected === null) { puzzle.selected = idx; buzz(10); renderPuzzle(); return; }
+  if (puzzle.selected === idx) { puzzle.selected = null; renderPuzzle(); return; }
+  const a = puzzle.selected;
+  [puzzle.tiles[a], puzzle.tiles[idx]] = [puzzle.tiles[idx], puzzle.tiles[a]];
+  puzzle.selected = null;
+  puzzle.moves += 1;
+  buzz(15);
+  if (puzzle.tiles.every((v, i) => v === i)) {
+    puzzle.solved = true;
+    $("puzzleMsg").textContent = t("puzzleWin", { moves: num(puzzle.moves) });
+    chime([523.25, 659.25, 783.99, 1046.5]); leaves();
+  }
+  renderPuzzle();
+}
+function renderGames() { renderMemory(); renderPuzzle(); }
+function renderCommunity() {
+  const btn = $("communityInterestBtn");
+  btn.textContent = state.communityInterest ? t("communityInterested") : t("communityInterest");
+  btn.disabled = !!state.communityInterest;
+}
+
 /* ---------- navigation ---------- */
+const SUBVIEWS = ["progress", "growth", "support", "journal", "profile"];
+let currentSubview = "progress";
+function showSubview(name) {
+  if (!SUBVIEWS.includes(name)) name = "progress";
+  currentSubview = name;
+  SUBVIEWS.forEach((v) => {
+    $("view-" + v).hidden = v !== name;
+    $("view-" + v).classList.toggle("is-active", v === name);
+  });
+  document.querySelectorAll(".subtab").forEach((b) => {
+    const active = b.getAttribute("data-subview") === name;
+    b.classList.toggle("is-active", active);
+    b.setAttribute("aria-selected", String(active));
+  });
+  if (name !== "support") stopBreathing();
+  if (name === "progress") renderProgress();
+  if (name === "profile") renderProfile();
+  if (name === "growth") renderGrowth();
+  if (name === "journal") renderJournal();
+}
 function showView(name) {
-  ["farm", "progress", "support", "growth", "profile"].forEach((v) => {
+  // Legacy/internal names (progress/support/growth/journal/profile)
+  // open More on the right sub-tab — no feature is lost in the move.
+  if (SUBVIEWS.includes(name)) {
+    showView("more");
+    showSubview(name);
+    return;
+  }
+  ["farm", "community", "play", "more"].forEach((v) => {
     $("view-" + v).hidden = v !== name;
     $("view-" + v).classList.toggle("is-active", v === name);
   });
@@ -886,10 +1182,8 @@ function showView(name) {
     b.classList.toggle("is-active", active);
     if (active) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
-  if (name !== "support") stopBreathing();
-  if (name === "progress") renderProgress();
-  if (name === "profile") renderProfile();
-  if (name === "growth") renderGrowth();
+  if (name === "more") showSubview(currentSubview);
+  else stopBreathing();
   window.scrollTo({ top: 0, behavior: REDUCED ? "auto" : "smooth" });
 }
 
@@ -922,10 +1216,29 @@ function init() {
     b.addEventListener("click", () => showView(b.getAttribute("data-view"))));
 
   $("plantBtn").addEventListener("click", plantOne);
+  $("moveBtn").addEventListener("click", () => {
+    placement = placement.mode === "move" ? { mode: null, treeIndex: null } : { mode: "move", treeIndex: null };
+    renderFarm(false); renderDashboard();
+    if (placement.mode === "move") $("farmScene").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
+  });
+  $("placementCancelBtn").addEventListener("click", () => {
+    placement = { mode: null, treeIndex: null };
+    renderFarm(false); renderDashboard();
+  });
+  document.querySelectorAll(".subtab").forEach((b) =>
+    b.addEventListener("click", () => showSubview(b.getAttribute("data-subview"))));
+  $("communityInterestBtn").addEventListener("click", () => {
+    state.communityInterest = true; save(); renderCommunity(); // local only, honestly labeled
+  });
+  document.querySelectorAll("[data-memory-diff]").forEach((c) =>
+    c.addEventListener("click", () => { memory.diff = c.getAttribute("data-memory-diff"); startMemory(); }));
+  document.querySelectorAll("[data-puzzle-diff]").forEach((c) =>
+    c.addEventListener("click", () => { puzzle.diff = c.getAttribute("data-puzzle-diff"); startPuzzle(); }));
+  $("memoryRestart").addEventListener("click", startMemory);
+  $("puzzleRestart").addEventListener("click", startPuzzle);
   document.querySelectorAll("#moodRow .chip").forEach((c) =>
     c.addEventListener("click", () => { checkinDraft.mood = c.getAttribute("data-mood"); renderCheckin(); }));
-  document.querySelectorAll("#energyRow .chip").forEach((c) =>
-    c.addEventListener("click", () => { checkinDraft.energy = c.getAttribute("data-energy"); renderCheckin(); }));
+  $("checkinNote").addEventListener("input", (e) => { checkinDraft.note = e.target.value; });
   $("checkinBtn").addEventListener("click", saveCheckin);
   $("sosGoalBtn").addEventListener("click", () => { showView("growth"); $("goalInput").focus(); });
   $("reminderSave").addEventListener("click", () => {
@@ -1046,6 +1359,7 @@ function init() {
      the daily check-in button does, so the calendar stays honest. */
   if (!state.onboarded) openModal("welcomeModal");
 
+  startMemory(); startPuzzle();
   collectEarned();
   maybeJournalMilestones();
   renderAll(false);
@@ -1055,7 +1369,7 @@ function init() {
   setInterval(() => { collectEarned(); renderDashboard(); }, 1000);
   setInterval(() => { maybeNotifyTreeReady(); maybeDailyNote(); }, 60000);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) { checkinDraft = { mood: null, energy: null }; collectEarned(); renderAll(false); maybeNotifyTreeReady(); }
+    if (!document.hidden) { checkinDraft = { mood: null, note: null }; collectEarned(); renderAll(false); maybeNotifyTreeReady(); }
   });
 
   if ("serviceWorker" in navigator) {

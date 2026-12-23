@@ -254,3 +254,69 @@ html[dir="rtl"] .farm-path{transform:scaleX(-1)}
 .sos-reminder{color:var(--forest);font-weight:600}
 .sos-anchor textarea{background:#fff}
 .welcome-how{list-style:none;margin:14px 0;padding:14px 16px;background:var(--sage);border-radius:14px;display:grid;gap:8px;text-align:start;font-size:.95rem}
+
+/* ===== Phase: interactive planting, cottage, 4-tab nav, Play, Grove =====
+   New palette accents blended with the established palette:
+   sage meadow #E8E9D5 · soft foliage #B8C99B · warm earth #D8B98C ·
+   cream sunlight #F1E3C9 · muted water #8DA9A0 · terracotta #B77C65 */
+:root{--meadow:#E8E9D5;--foliage:#B8C99B;--earth:#D8B98C;--sunlight:#F1E3C9;--water:#8DA9A0;--terracotta:#B77C65}
+body{background:linear-gradient(180deg,var(--meadow),var(--cream) 240px)}
+.hill-back{fill:var(--foliage)}.hill-mid{fill:#93b184}.hill-front{fill:var(--leaf)}
+.pond{background:radial-gradient(ellipse at 40% 35%,#d7e6e0,var(--water) 72%)}
+.farm-scene{min-height:360px}
+.cottage{position:absolute;bottom:44%;inset-inline-start:4%;width:104px;z-index:2;filter:drop-shadow(0 4px 4px rgba(53,75,58,.22));pointer-events:none}
+.sky-night .cottage{filter:brightness(.82) drop-shadow(0 4px 4px rgba(0,0,0,.3))}
+@media (max-width:420px){.cottage{width:84px;bottom:46%}}
+.soil{position:absolute;left:0;right:0;bottom:0;height:16%;z-index:1;pointer-events:none;opacity:.5;
+  background:radial-gradient(ellipse 90px 16px at 18% 70%,rgba(216,185,140,.55),transparent 70%),
+             radial-gradient(ellipse 120px 18px at 55% 85%,rgba(183,124,101,.35),transparent 70%),
+             radial-gradient(ellipse 80px 14px at 84% 65%,rgba(216,185,140,.5),transparent 70%)}
+.spot-field{position:absolute;inset:auto 0 0 0;height:62%;z-index:8}
+.plant-spot{position:absolute;transform:translate(-50%,50%);width:34px;height:34px;border-radius:50%;
+  border:2px dashed rgba(53,75,58,.55);background:rgba(241,227,201,.75);color:var(--forest);
+  font-weight:800;font-size:16px;line-height:1;display:grid;place-items:center;padding:0;
+  animation:spotPulse 1.8s ease-in-out infinite}
+.plant-spot:hover,.plant-spot:focus-visible{background:var(--sunlight);border-style:solid}
+.spot-field.is-placing .plant-spot{border-color:var(--terracotta);background:rgba(241,227,201,.95)}
+@keyframes spotPulse{50%{box-shadow:0 0 0 7px rgba(183,124,101,.22)}}
+.farm-tree.move-selectable{cursor:pointer;pointer-events:auto}
+.farm-tree.move-selectable:hover{filter:drop-shadow(0 0 6px rgba(183,124,101,.8))}
+.farm-tree.is-selected{filter:drop-shadow(0 0 9px rgba(183,124,101,.95))}
+.inventory{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.inventory h3{font-family:var(--serif);font-weight:400;color:var(--forest);font-size:1.2rem;margin:0}
+html[lang="ar"] .inventory h3{font-family:var(--arabic);font-weight:700}
+.inventory .muted{font-size:.9rem;margin:6px 0 0}
+.placement-hint{background:var(--sunlight);border:1px solid var(--earth);color:var(--forest);
+  border-radius:12px;padding:10px 14px;font-weight:600;margin:10px 0 0}
+.placement-row .btn{font-weight:600}
+.btn-sos-small{flex:0 1 auto!important;padding:9px 16px;font-size:.92rem}
+.support-quick{align-items:center}
+.bottom-nav{grid-template-columns:repeat(4,1fr)}
+.nav-item .nav-label{font-size:.74rem}
+.subview{animation:fade .35s ease}
+.subtabs{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:none}
+.subtabs::-webkit-scrollbar{display:none}
+.subtab{flex:1 0 auto;border:1px solid var(--line);background:var(--card);color:var(--muted);
+  border-radius:999px;padding:9px 14px;font-weight:700;font-size:.88rem;white-space:nowrap}
+.subtab.is-active{background:var(--forest);color:var(--cream);border-color:var(--forest)}
+.grove-grid{display:grid;gap:12px}
+.grove-card{margin:0}
+.grove-card h2{font-size:1.3rem}
+.grove-icon{font-size:30px;display:block;margin-bottom:6px}
+.guide-list{margin:8px 0 14px;padding-inline-start:20px;display:grid;gap:6px;color:var(--ink)}
+.game-diff{margin:10px 0 4px}
+.game-msg{font-weight:700;color:var(--forest);min-height:1.4em;margin:12px 0 0;text-align:center}
+.memory-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.memory-card{aspect-ratio:1;border:1px solid var(--line);border-radius:16px;background:var(--sage);
+  font-size:30px;display:grid;place-items:center;padding:0;transition:transform .25s,background .25s}
+.memory-card:hover:not(:disabled){transform:translateY(-2px)}
+.memory-card.is-up{background:var(--sunlight)}
+.memory-card.is-done{background:var(--foliage);opacity:.75;cursor:default}
+.puzzle-grid{display:grid;gap:6px;margin-top:14px;max-width:360px;margin-inline:auto}
+.puzzle-tile{aspect-ratio:1;border:1px solid rgba(53,75,58,.25);border-radius:12px;font-size:26px;
+  display:grid;place-items:center;padding:0;color:var(--forest);
+  background-image:linear-gradient(180deg,#dcecdf 0%,#eef0dc 34%,#B8C99B 62%,#78966C 100%)}
+.puzzle-tile.is-selected{outline:3px solid var(--terracotta);outline-offset:1px;transform:scale(1.04)}
+.puzzle-tile.is-home{box-shadow:inset 0 0 0 2px rgba(241,227,201,.8)}
+.puzzle-grid.is-solved .puzzle-tile{border-color:transparent}
+@media (prefers-reduced-motion:reduce){.plant-spot{animation:none}.memory-card{transition:none}}

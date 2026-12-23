@@ -15,9 +15,17 @@ Live: https://healingfarm.pages.dev
   everywhere the balance appears.
 - **Setbacks reset only the current streak.** Trees, balance, journal,
   check-ins and history are always preserved. Never shame the user.
-- Daily check-in (mood/energy), Today's Growth activities, journal and
-  SOS never change the tree timer or balance. Essential support is free
-  forever and never conditional on ads or payment.
+- Daily check-in ("How's your day growing?" — mood + optional note),
+  Today's Growth activities, journal, SOS and Play games never change
+  the tree timer or balance. Essential support is free forever and
+  never conditional on ads or payment.
+- **Earning ≠ planting.** A tree is earned by time into the inventory;
+  the virtual balance counts *earned* trees (planted + waiting).
+  Planting = tapping a glowing spot to choose where it grows; it
+  consumes one inventory tree and does not change the balance. Moving
+  a tree changes only its position — never creates a tree, never
+  changes the reward. Trees show growth stages by age
+  (sapling → young → developing → mature).
 
 ## How it is built (beginner-friendly, no build step)
 
@@ -26,7 +34,7 @@ Vanilla HTML/CSS/JS. No frameworks, no external APIs. Google Fonts only
 
 | File | What it does |
 |---|---|
-| `index.html` | All 5 sections: Farm / Progress / Support / Daily Growth / Profile |
+| `index.html` | 4 destinations: Farm / Community / Play / More (More = Progress, Daily Growth, Support, Journal, Profile sub-tabs) |
 | `styles.css` | Palette (cream `#F5F2E9`, sage `#DDE8D5`, leaf `#78966C`, forest `#354B3A`, beige `#C99A63`), farm scenery, RTL rules |
 | `app.js` | State, 3-hour timer, rendering, interactions. Start with the architecture comment at the top |
 | `i18n.js` | Every interface text in en/ar/es/fr/pt/de. Add new keys to **every** language |
@@ -62,3 +70,32 @@ owner approval and a privacy design first).
 - **Reminders:** Notification API only, no push server — they fire while
   the app is open/recently used or on reopen. No PWA home-screen widget
   API exists; install + shortcuts + reminders are the substitute.
+
+## Community (Gathering Grove) & accounts — planned, NOT connected
+
+The Community tab shows the three planned groves (English / Arabic /
+Spanish), guidelines, and an honest "not open yet" status. There is
+**no simulated chat** — no fake messages, users, or online counts.
+The interest button only saves a flag on the user's own device.
+
+To make it real (needs owner approval before connecting anything):
+
+1. **Backend:** Supabase free tier is the planned choice — Auth,
+   Postgres, Realtime. Only the public anon key + URL would go in
+   `COMMUNITY_CONFIG` in `app.js`; privileged/service keys must never
+   be in frontend code.
+2. **Data model:** `profiles` (username, avatar, language),
+   `groves`, `messages` (with reply-to + reactions), `reports`,
+   `blocks`, moderator role. Row Level Security on every table:
+   users read/write only what they should; blocked users' messages
+   hidden; reporters anonymous to the reported.
+3. **Safety:** community guidelines acceptance, report/block in UI,
+   moderator review queue, spam rate-limits, no private DMs in v1.
+4. **Rollout:** interface shows all three groves from the start, but
+   enable **one** language grove first, validate auth, moderation and
+   messaging with a small group, then open the other two.
+5. **Accounts are optional.** The farm works anonymously with local
+   storage forever. An account would unlock cloud sync + community.
+   On sign-up, migrate local progress once with an idempotent merge
+   (keyed by tree `plantedAt`+spot) so no tree/reward is duplicated
+   or lost, and sync conflicts resolve without progress loss.

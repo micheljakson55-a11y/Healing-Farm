@@ -74,7 +74,10 @@
             <div class="pond" id="pond" aria-hidden="true" hidden></div>
             <div class="bench" id="bench" aria-hidden="true" hidden>🪑</div>
             <div class="companion" id="companion" aria-hidden="true" hidden>🦊</div>
+            <div class="cottage" aria-hidden="true"><svg viewBox="0 0 120 96"><rect x="34" y="44" width="52" height="42" rx="4" fill="#F1E3C9"/><rect x="34" y="44" width="52" height="42" rx="4" fill="none" stroke="#D8B98C" stroke-width="2"/><path d="M26 48 L60 18 L94 48 Z" fill="#B77C65"/><path d="M26 48 L60 18 L94 48" fill="none" stroke="#9c6350" stroke-width="3" stroke-linejoin="round"/><rect x="78" y="24" width="9" height="18" fill="#c9a189"/><rect x="53" y="62" width="14" height="24" rx="6" fill="#8a6844"/><circle cx="63" cy="74" r="1.8" fill="#F1E3C9"/><rect x="40" y="54" width="11" height="11" rx="2" fill="#ffe9a3" stroke="#D8B98C" stroke-width="2"/><rect x="70" y="54" width="11" height="11" rx="2" fill="#ffe9a3" stroke="#D8B98C" stroke-width="2"/><path d="M30 86 Q60 78 90 86" stroke="#B8C99B" stroke-width="5" fill="none" stroke-linecap="round"/></svg></div>
+            <div class="soil" aria-hidden="true"></div>
             <div class="tree-field" id="treeField" role="img" aria-label="Your farm landscape"></div>
+            <div class="spot-field" id="spotField" hidden></div>
             <div class="flowers" id="flowers" aria-hidden="true" hidden></div>
             <div class="farm-overlay">
               <div>
@@ -97,14 +100,23 @@
               </div>
               <p id="plantNote"></p>
             </div>
+            <section class="inventory" aria-labelledby="inventoryTitle">
+              <div class="panel-head"><h3 id="inventoryTitle" data-i18n="inventoryTitle">🌳 Tree inventory</h3><span class="soft-count" id="inventoryCount"></span></div>
+              <p class="muted" id="inventoryNote" data-i18n="inventoryNote">Trees are earned by time, and your balance already counts them. Planting only chooses where a tree grows.</p>
+              <p class="placement-hint" id="placementHint" role="status" hidden></p>
+            </section>
             <button id="plantBtn" class="btn btn-primary btn-plant" type="button" disabled>Plant a tree</button>
+            <div class="button-row placement-row">
+              <button class="btn btn-ghost" id="moveBtn" type="button" data-i18n="moveTree">Move a tree</button>
+              <button class="btn btn-ghost" id="placementCancelBtn" type="button" data-i18n="plantCancel" hidden>Cancel planting</button>
+            </div>
             <dl class="stat-row">
               <div><dt data-i18n="currentStreak">Current streak</dt><dd id="streakText">0m</dd></div>
               <div><dt data-i18n="bestStreak">Best streak</dt><dd id="bestText">—</dd></div>
               <div><dt data-i18n="virtualBalance">Virtual balance</dt><dd id="balanceText">$0.00</dd></div>
             </dl>
             <section class="checkin" aria-labelledby="checkinTitle">
-              <div class="panel-head"><h3 id="checkinTitle" data-i18n="checkinTitle">Daily check-in</h3><span class="soft-count" id="checkinStreakBadge" hidden></span></div>
+              <div class="panel-head"><h3 id="checkinTitle" data-i18n="checkinGrowing">How's your day growing?</h3><span class="soft-count" id="checkinStreakBadge" hidden></span></div>
               <p class="muted" id="checkinText" data-i18n="checkinText">A small honest moment. It never changes your tree timer.</p>
               <p class="checkin-label" data-i18n="checkinMood">How is your mood?</p>
               <div class="chip-row" id="moodRow" role="group" data-i18n-aria="checkinMood" aria-label="How is your mood?">
@@ -113,24 +125,86 @@
                 <button type="button" class="chip" data-mood="good" aria-pressed="false">🌤️ <span data-i18n="moodGood">Good</span></button>
                 <button type="button" class="chip" data-mood="great" aria-pressed="false">☀️ <span data-i18n="moodGreat">Great</span></button>
               </div>
-              <p class="checkin-label" data-i18n="checkinEnergy">Energy</p>
-              <div class="chip-row" id="energyRow" role="group" data-i18n-aria="checkinEnergy" aria-label="Energy">
-                <button type="button" class="chip" data-energy="low" aria-pressed="false">🪫 <span data-i18n="energyLow">Low</span></button>
-                <button type="button" class="chip" data-energy="mid" aria-pressed="false">🌿 <span data-i18n="energyMid">Steady</span></button>
-                <button type="button" class="chip" data-energy="high" aria-pressed="false">⚡ <span data-i18n="energyHigh">High</span></button>
-              </div>
+              <label class="checkin-label" for="checkinNote" data-i18n="checkinNoteLabel">A short note (optional)</label>
+              <input id="checkinNote" type="text" maxlength="140" autocomplete="off" data-i18n-placeholder="checkinNotePh" placeholder="One line about today…">
               <button class="btn btn-soft btn-block" id="checkinBtn" type="button" data-i18n="checkinBtn">Check in for today</button>
             </section>
             <div class="button-row support-quick">
-              <button class="btn btn-ghost" id="sosQuickBtn" type="button" data-i18n="sosBtn">Emergency SOS</button>
+              <button class="btn btn-ghost btn-sos-small" id="sosQuickBtn" type="button" data-i18n="sosSmall">💚 SOS</button>
               <button class="btn btn-ghost" id="setbackQuickBtn" type="button" data-i18n="setbackLink">I had a setback</button>
             </div>
           </div>
         </div>
       </section>
 
+
+      <!-- ============ COMMUNITY: THE GATHERING GROVE ============ -->
+      <section class="view" id="view-community" aria-labelledby="communityTitle" hidden>
+        <div class="page-head"><p class="eyebrow">🌿</p><h2 id="communityTitle" data-i18n="communityTitle">The Gathering Grove</h2><p data-i18n="communitySub">A multilingual place to encourage one another — opening carefully, one grove first.</p></div>
+        <div class="grove-grid">
+          <article class="panel grove-card"><span class="grove-icon" aria-hidden="true">🌳</span><h2 data-i18n="groveEnglish">English Grove</h2><p class="muted" data-i18n="groveEnDesc">Encouragement, milestones, and honest conversation in English.</p><span class="soft-count" data-i18n="grovePlanned">Planned</span></article>
+          <article class="panel grove-card" dir="rtl" lang="ar"><span class="grove-icon" aria-hidden="true">🌴</span><h2 data-i18n="groveArabic">Arabic Grove</h2><p class="muted" data-i18n="groveArDesc">تشجيع وإنجازات وحديث صادق بالعربية.</p><span class="soft-count" data-i18n="grovePlanned">Planned</span></article>
+          <article class="panel grove-card"><span class="grove-icon" aria-hidden="true">🌻</span><h2 data-i18n="groveSpanish">Spanish Grove</h2><p class="muted" data-i18n="groveEsDesc">Ánimo, logros y conversación honesta en español.</p><span class="soft-count" data-i18n="grovePlanned">Planned</span></article>
+        </div>
+        <section class="panel" aria-labelledby="communitySoonTitle">
+          <h2 id="communitySoonTitle" data-i18n="communitySoonTitle">Real chat, coming carefully</h2>
+          <p data-i18n="communitySoonText">The Grove is not open yet.</p>
+          <h3 class="checkin-label" data-i18n="communityGuidelines">Community guidelines</h3>
+          <ul class="guide-list">
+            <li data-i18n="guide1">Be kind.</li>
+            <li data-i18n="guide2">Share honestly.</li>
+            <li data-i18n="guide3">No spam.</li>
+            <li data-i18n="guide4">Report harm.</li>
+          </ul>
+          <button class="btn btn-primary btn-block" id="communityInterestBtn" type="button" data-i18n="communityInterest">I'm interested in the Grove</button>
+          <p class="hint" data-i18n="communityLocalNote">This only saves your interest on this device.</p>
+        </section>
+      </section>
+
+      <!-- ============ PLAY ============ -->
+      <section class="view" id="view-play" aria-labelledby="playTitle" hidden>
+        <div class="page-head"><p class="eyebrow">🎲</p><h2 id="playTitle" data-i18n="playTitle">Play</h2><p data-i18n="playSub">Small, calm games for a quiet minute.</p></div>
+
+        <section class="panel" aria-labelledby="memoryTitle">
+          <div class="panel-head"><h2 id="memoryTitle" data-i18n="memoryTitle">Memory Garden</h2><span class="soft-count" id="memoryStats"></span></div>
+          <p class="muted" data-i18n="memoryText">Find the matching pairs of garden friends.</p>
+          <div class="chip-row game-diff" role="group" aria-labelledby="memoryTitle">
+            <button type="button" class="chip" data-memory-diff="easy" data-i18n="gameEasy">Easy</button>
+            <button type="button" class="chip is-chosen" data-memory-diff="medium" data-i18n="gameMedium">Medium</button>
+            <button type="button" class="chip" data-memory-diff="hard" data-i18n="gameHard">Hard</button>
+          </div>
+          <p class="hint" data-i18n="memoryHint">Tap two cards to find a pair.</p>
+          <div class="memory-grid" id="memoryGrid"></div>
+          <p class="game-msg" id="memoryMsg" role="status"></p>
+          <button class="btn btn-soft btn-block" id="memoryRestart" type="button" data-i18n="gameRestart">New game</button>
+        </section>
+
+        <section class="panel" aria-labelledby="puzzleTitle">
+          <div class="panel-head"><h2 id="puzzleTitle" data-i18n="puzzleTitle">Puzzle Meadow</h2><span class="soft-count" id="puzzleStats"></span></div>
+          <p class="muted" data-i18n="puzzleText">Swap the tiles to restore the meadow scene.</p>
+          <div class="chip-row game-diff" role="group" aria-labelledby="puzzleTitle">
+            <button type="button" class="chip is-chosen" data-puzzle-diff="easy" data-i18n="gameEasy">Easy</button>
+            <button type="button" class="chip" data-puzzle-diff="hard" data-i18n="gameHard">Hard</button>
+          </div>
+          <p class="hint" data-i18n="puzzleHint">Tap a tile, then tap another to swap them.</p>
+          <div class="puzzle-grid" id="puzzleGrid"></div>
+          <p class="game-msg" id="puzzleMsg" role="status"></p>
+          <button class="btn btn-soft btn-block" id="puzzleRestart" type="button" data-i18n="gameRestart">New game</button>
+        </section>
+      </section>
+
+      <!-- ============ MORE (Progress / Daily Growth / Support / Journal / Profile) ============ -->
+      <section class="view" id="view-more" aria-labelledby="moreTitle" hidden>
+        <div class="page-head"><p class="eyebrow">🌿</p><h2 id="moreTitle" data-i18n="moreTitle">More</h2><p data-i18n="moreSub">Progress, daily growth, support, journal, and settings.</p></div>
+        <div class="subtabs" role="tablist" aria-label="More">
+          <button type="button" class="subtab is-active" data-subview="progress" role="tab" aria-selected="true" data-i18n="navProgress">Progress</button>
+          <button type="button" class="subtab" data-subview="growth" role="tab" aria-selected="false" data-i18n="navGrowth">Daily Growth</button>
+          <button type="button" class="subtab" data-subview="support" role="tab" aria-selected="false" data-i18n="navSupport">Support</button>
+          <button type="button" class="subtab" data-subview="journal" role="tab" aria-selected="false" data-i18n="navJournal">Journal</button>
+          <button type="button" class="subtab" data-subview="profile" role="tab" aria-selected="false" data-i18n="navProfile">Profile</button>
+        </div>
       <!-- ============ PROGRESS ============ -->
-      <section class="view" id="view-progress" aria-labelledby="progressTitle" hidden>
+      <section class="subview" id="view-progress" aria-labelledby="progressTitle" hidden>
         <div class="page-head"><p class="eyebrow" data-i18n="eyebrowJourney">Your journey</p><h2 id="progressTitle" data-i18n="progressTitle">Progress</h2><p data-i18n="progressSub">Accumulated effort, not perfection.</p></div>
         <div class="metric-grid">
           <article class="metric"><span data-i18n="totalTrees">Total trees</span><strong id="pTrees">0</strong><small id="pStage"></small></article>
@@ -183,7 +257,7 @@
       </section>
 
       <!-- ============ SUPPORT ============ -->
-      <section class="view" id="view-support" aria-labelledby="supportTitle" hidden>
+      <section class="subview" id="view-support" aria-labelledby="supportTitle" hidden>
         <div class="page-head"><p class="eyebrow" data-i18n="eyebrowSupport">You are not alone</p><h2 id="supportTitle" data-i18n="supportTitle">Support</h2><p data-i18n="supportSub">Calm, practical help for hard moments. Always free, never conditional.</p></div>
         <div class="support-stack" id="supportStack">
           <section class="panel sos-panel" data-support="sos" aria-labelledby="sosTitle">
@@ -223,22 +297,12 @@
             <p data-i18n="setbackText">Your journey isn't erased. Your forest is still here.</p>
             <button class="btn btn-soft btn-block" id="setbackBtn" type="button" data-i18n="setbackRestart">Restart my streak gently</button>
           </section>
-
-          <section class="panel" data-support="journal" aria-labelledby="journalTitle">
-            <h2 id="journalTitle" data-i18n="journalTitle">My Farm Journal</h2>
-            <p class="muted" data-i18n="journalText">Thoughts, struggles, achievements. Stored only on this device.</p>
-            <label class="sr-only" for="journalInput" data-i18n="journalTitle">My Farm Journal</label>
-            <textarea id="journalInput" rows="4" data-i18n-placeholder="journalPlaceholder" placeholder="What's on your mind right now?"></textarea>
-            <button class="btn btn-primary btn-block" id="journalSave" type="button" data-i18n="journalSave">Save entry</button>
-            <ul class="journal-list" id="journalList"></ul>
-            <p class="empty-note" id="journalEmpty" data-i18n="journalEmpty">No entries yet.</p>
-          </section>
         </div>
         <p class="fine-print" data-i18n="disclaimer">Healing Farm is a supportive habit tool, not medical treatment.</p>
       </section>
 
       <!-- ============ DAILY GROWTH ============ -->
-      <section class="view" id="view-growth" aria-labelledby="growthTitle" hidden>
+      <section class="subview" id="view-growth" aria-labelledby="growthTitle" hidden>
         <div class="page-head"><p class="eyebrow" data-i18n="eyebrowOptional">Optional</p><h2 id="growthTitle" data-i18n="growthTitle">Today's Growth</h2><p data-i18n="growthSub">Small real-world steps. They never change your tree timer or balance.</p></div>
 
         <section class="panel" aria-labelledby="goalTitle">
@@ -269,7 +333,7 @@
       </section>
 
       <!-- ============ PROFILE ============ -->
-      <section class="view" id="view-profile" aria-labelledby="profileTitle" hidden>
+      <section class="subview" id="view-profile" aria-labelledby="profileTitle" hidden>
         <div class="page-head"><p class="eyebrow" data-i18n="settingsEyebrow">Settings</p><h2 id="profileTitle" data-i18n="profileTitle">Profile</h2><p data-i18n="profileSub">No account, no registration. Everything stays on this device.</p></div>
 
         <section class="panel" aria-labelledby="balanceTitle">
@@ -359,14 +423,30 @@
         </section>
         <p class="fine-print" data-i18n="privacyFine">Your data is stored only on this device.</p>
       </section>
+
+      <!-- ============ JOURNAL (inside More) ============ -->
+      <section class="subview" id="view-journal" aria-labelledby="journalTitle" hidden>
+        <div class="page-head"><p class="eyebrow" data-i18n="eyebrowSupport">You are not alone</p><h2 data-i18n="navJournal">Journal</h2></div>
+
+
+          <section class="panel" data-support="journal" aria-labelledby="journalTitle">
+            <h2 id="journalTitle" data-i18n="journalTitle">My Farm Journal</h2>
+            <p class="muted" data-i18n="journalText">Thoughts, struggles, achievements. Stored only on this device.</p>
+            <label class="sr-only" for="journalInput" data-i18n="journalTitle">My Farm Journal</label>
+            <textarea id="journalInput" rows="4" data-i18n-placeholder="journalPlaceholder" placeholder="What's on your mind right now?"></textarea>
+            <button class="btn btn-primary btn-block" id="journalSave" type="button" data-i18n="journalSave">Save entry</button>
+            <ul class="journal-list" id="journalList"></ul>
+            <p class="empty-note" id="journalEmpty" data-i18n="journalEmpty">No entries yet.</p>
+          </section>
+      </section>
+      </section>
     </main>
 
     <nav class="bottom-nav" aria-label="Primary">
       <button type="button" class="nav-item is-active" data-view="farm" aria-current="page"><span aria-hidden="true">🌱</span><span class="nav-label" data-i18n="navFarm">Farm</span></button>
-      <button type="button" class="nav-item" data-view="progress"><span aria-hidden="true">🌳</span><span class="nav-label" data-i18n="navProgress">Progress</span></button>
-      <button type="button" class="nav-item" data-view="support"><span aria-hidden="true">💚</span><span class="nav-label" data-i18n="navSupport">Support</span></button>
-      <button type="button" class="nav-item" data-view="growth"><span aria-hidden="true">🌿</span><span class="nav-label" data-i18n="navGrowth">Daily Growth</span></button>
-      <button type="button" class="nav-item" data-view="profile"><span aria-hidden="true">👤</span><span class="nav-label" data-i18n="navProfile">Profile</span></button>
+      <button type="button" class="nav-item" data-view="community"><span aria-hidden="true">🌳</span><span class="nav-label" data-i18n="navCommunity">Community</span></button>
+      <button type="button" class="nav-item" data-view="play"><span aria-hidden="true">🎲</span><span class="nav-label" data-i18n="navPlay">Play</span></button>
+      <button type="button" class="nav-item" data-view="more"><span aria-hidden="true">🌿</span><span class="nav-label" data-i18n="navMore">More</span></button>
     </nav>
   </div>
 
