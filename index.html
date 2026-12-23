@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#354B3A">
+  <meta name="description" content="Healing Farm — Grow something positive, one tree at a time. A peaceful virtual farm for recovery and personal growth: one tree every 3 clean hours, setbacks never erase your forest.">
+  <meta name="keywords" content="healing farm, habit recovery, personal growth, streak, wellness, farm game">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Healing Farm">
+  <meta property="og:title" content="Healing Farm — Grow something positive, one tree at a time">
+  <meta property="og:description" content="Grow a peaceful virtual farm through consistency. One tree every 3 clean hours. Setbacks never erase your forest.">
+  <meta property="og:url" content="https://healingfarm.pages.dev/">
+  <meta property="og:image" content="https://healingfarm.pages.dev/icons/icon-512.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Healing Farm — Grow something positive, one tree at a time">
+  <meta name="twitter:description" content="A little world to help you rebuild yourself, one small step at a time.">
+  <link rel="canonical" href="https://healingfarm.pages.dev/">
+  <title>Healing Farm — Grow something positive, one tree at a time</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
+  <div class="shell">
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">🌱</span>
+        <div>
+          <h1>Healing Farm</h1>
+          <p data-i18n="tagline">Grow something positive, one tree at a time.</p>
+        </div>
+      </div>
+      <button id="muteBtn" class="icon-btn" type="button" data-i18n-aria="muteLabel" aria-label="Toggle sound and haptics" aria-pressed="false">♪</button>
+    </header>
+
+    <main id="main">
+      <!-- ============ FARM ============ -->
+      <section class="view is-active" id="view-farm" aria-labelledby="farmTitle">
+        <p class="greeting" id="greeting"></p>
+        <section class="panel focus-panel" id="focusPanel" hidden aria-labelledby="focusAskTitle">
+          <h2 id="focusAskTitle" data-i18n="focusAskTitle">What brings you to Healing Farm?</h2>
+          <p class="muted" data-i18n="focusAskText">Choose what fits you. You can change this anytime.</p>
+          <div class="choice-row" role="group" aria-labelledby="focusAskTitle">
+            <button class="btn btn-soft choice" type="button" data-focus="recovery" data-i18n="focusRecovery">Recovery &amp; Rebuilding</button>
+            <button class="btn btn-soft choice" type="button" data-focus="growth" data-i18n="focusGrowth">Personal Growth</button>
+            <button class="btn btn-soft choice" type="button" data-focus="both" data-i18n="focusBoth">A combination of both</button>
+            <button class="btn btn-ghost choice" type="button" id="focusLaterBtn" data-i18n="focusLater">Later</button>
+          </div>
+        </section>
+
+        <div class="farm-card">
+          <div class="farm-scene sky-day" id="farmScene">
+            <div class="stars" id="stars" aria-hidden="true"></div>
+            <div class="fireflies" id="fireflies" aria-hidden="true" hidden></div>
+            <div class="sun-moon" id="sunMoon" aria-hidden="true"></div>
+            <svg class="landscape" viewBox="0 0 400 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+              <path class="hill hill-back" d="M0 150 Q90 96 190 138 T400 126 V240 H0 Z"/>
+              <path class="hill hill-mid" d="M0 178 Q110 132 225 168 T400 160 V240 H0 Z"/>
+              <path class="hill hill-front" d="M0 208 Q130 172 260 198 T400 194 V240 H0 Z"/>
+            </svg>
+            <div class="birds" id="birds" aria-hidden="true" hidden><span>⌒</span><span>⌒</span><span>⌒</span></div>
+            <div class="pond" id="pond" aria-hidden="true" hidden></div>
+            <div class="bench" id="bench" aria-hidden="true" hidden>🪑</div>
+            <div class="companion" id="companion" aria-hidden="true" hidden>🦊</div>
+            <div class="tree-field" id="treeField" role="img" aria-label="Your farm landscape"></div>
+            <div class="flowers" id="flowers" aria-hidden="true" hidden></div>
+            <div class="farm-overlay">
+              <div>
+                <p class="eyebrow" id="stageLabel">Seedling</p>
+                <h2 id="farmTitle" data-i18n="yourFarm">Your farm</h2>
+                <p id="farmSub">Every 3 clean hours earns one tree.</p>
+              </div>
+              <div class="tree-total"><strong id="treeCount">0</strong><span data-i18n="treesLabel">trees</span></div>
+            </div>
+          </div>
+
+          <div class="dashboard">
+            <div class="next-tree">
+              <div class="next-head">
+                <span data-i18n="nextTree">Next tree</span>
+                <strong id="countdownText">—</strong>
+              </div>
+              <div class="progress" role="progressbar" data-i18n-aria="progressAria" aria-label="Progress toward next tree" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressWrap">
+                <div class="progress-fill" id="progressFill"></div>
+              </div>
+              <p id="plantNote"></p>
+            </div>
+            <button id="plantBtn" class="btn btn-primary btn-plant" type="button" disabled>Plant a tree</button>
+            <dl class="stat-row">
+              <div><dt data-i18n="currentStreak">Current streak</dt><dd id="streakText">0m</dd></div>
+              <div><dt data-i18n="bestStreak">Best streak</dt><dd id="bestText">—</dd></div>
+              <div><dt data-i18n="virtualBalance">Virtual balance</dt><dd id="balanceText">$0.00</dd></div>
+            </dl>
+            <div class="button-row support-quick">
+              <button class="btn btn-soft" id="sosQuickBtn" type="button" data-i18n="sosBtn">Emergency SOS</button>
+              <button class="btn btn-ghost" id="setbackQuickBtn" type="button" data-i18n="setbackLink">I had a setback</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ PROGRESS ============ -->
+      <section class="view" id="view-progress" aria-labelledby="progressTitle" hidden>
+        <div class="page-head"><p class="eyebrow" data-i18n="eyebrowJourney">Your journey</p><h2 id="progressTitle" data-i18n="progressTitle">Progress</h2><p data-i18n="progressSub">Accumulated effort, not perfection.</p></div>
+        <div class="metric-grid">
+          <article class="metric"><span data-i18n="totalTrees">Total trees</span><strong id="pTrees">0</strong><small id="pStage"></small></article>
+          <article class="metric"><span data-i18n="currentStreak">Current streak</span><strong id="pStreak">0m</strong><small id="pBest"></small></article>
+          <article class="metric"><span data-i18n="lifetimeRewards">Lifetime virtual rewards</span><strong id="pBalance">$0.00</strong><small id="pThresholdOf"></small></article>
+          <article class="metric"><span data-i18n="setbacksWeathered">Setbacks weathered</span><strong id="pSetbacks">0</strong><small data-i18n="forestStayed">Your forest stayed.</small></article>
+        </div>
+        <section class="panel" aria-labelledby="weeklyTitle">
+          <h2 id="weeklyTitle" data-i18n="weeklyTitle">This week</h2>
+          <dl class="stat-row two">
+            <div><dt data-i18n="treesThisWeek">Trees planted</dt><dd id="weekTrees">0</dd></div>
+            <div><dt data-i18n="activeDays">Active days</dt><dd id="weekDays">0</dd></div>
+          </dl>
+        </section>
+        <div class="threshold panel">
+          <div class="next-head"><span id="thresholdTitle"></span><strong id="thresholdPct">0%</strong></div>
+          <div class="progress" role="progressbar" data-i18n-aria="thresholdAria" aria-label="Progress toward virtual threshold" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="thresholdWrap"><div class="progress-fill" id="thresholdFill"></div></div>
+          <p class="muted" data-i18n="thresholdNote">Rewards are virtual and cannot currently be withdrawn.</p>
+        </div>
+        <section class="panel" aria-labelledby="calendarTitle">
+          <div class="panel-head">
+            <h2 id="calendarTitle" data-i18n="calendarTitle">Activity calendar</h2>
+            <div class="month-nav">
+              <button class="icon-btn small" id="monthPrev" type="button" data-i18n-aria="prevMonth" aria-label="Previous month">‹</button>
+              <strong id="monthLabel"></strong>
+              <button class="icon-btn small" id="monthNext" type="button" data-i18n-aria="nextMonth" aria-label="Next month">›</button>
+            </div>
+          </div>
+          <div class="calendar" id="calendar" role="grid" data-i18n-aria="calendarTitle" aria-label="Activity calendar"></div>
+          <p class="hint"><span class="dot dot-tree"></span> <span data-i18n="calTree">tree planted</span> &nbsp; <span class="dot dot-check"></span> <span data-i18n="calCheckin">checked in</span></p>
+          <p class="empty-note" id="calendarEmpty" hidden data-i18n="calendarEmpty">No recorded activity this month yet.</p>
+        </section>
+        <section class="panel" aria-labelledby="milestonesTitle">
+          <h2 id="milestonesTitle" data-i18n="milestonesTitle">Milestones</h2>
+          <ul class="milestones" id="milestoneList"></ul>
+        </section>
+      </section>
+
+      <!-- ============ SUPPORT ============ -->
+      <section class="view" id="view-support" aria-labelledby="supportTitle" hidden>
+        <div class="page-head"><p class="eyebrow" data-i18n="eyebrowSupport">You are not alone</p><h2 id="supportTitle" data-i18n="supportTitle">Support</h2><p data-i18n="supportSub">Calm, practical help for hard moments. Always free, never conditional.</p></div>
+        <div class="support-stack" id="supportStack">
+          <section class="panel sos-panel" data-support="sos" aria-labelledby="sosTitle">
+            <h2 id="sosTitle" data-i18n="sosTitle">Urge SOS</h2>
+            <p class="muted" data-i18n="sosText">Urges rise and fall like waves. Breathe with the circle for about a minute.</p>
+            <div class="breath-wrap">
+              <div class="breath-circle" id="breathCircle" aria-hidden="true"><span>🌿</span></div>
+              <p id="breathText" aria-live="polite"></p>
+            </div>
+            <button id="breathStartBtn" class="btn btn-primary btn-block" type="button" data-i18n="breathStart">Start breathing</button>
+          </section>
+
+          <section class="panel" data-support="distract" aria-labelledby="distractTitle">
+            <div class="panel-head"><h2 id="distractTitle" data-i18n="distractTitle">Five-minute reset</h2><strong class="timer" id="distractTimer">5:00</strong></div>
+            <p class="muted" data-i18n="distractText">Pick one small thing and give the urge five minutes to pass.</p>
+            <ul class="check-list" id="distractList"></ul>
+            <div class="button-row">
+              <button class="btn btn-soft" id="distractStart" type="button" data-i18n="distractStart">Start 5 minutes</button>
+              <button class="btn btn-ghost" id="distractReset" type="button" data-i18n="distractReset">Reset</button>
+            </div>
+            <p class="hint" id="distractMsg" role="status"></p>
+          </section>
+
+          <section class="panel" data-support="setback" aria-labelledby="setbackTitle">
+            <h2 id="setbackTitle" data-i18n="setbackTitle">Had a setback?</h2>
+            <p data-i18n="setbackText">Your journey isn't erased. Your forest is still here.</p>
+            <button class="btn btn-soft btn-block" id="setbackBtn" type="button" data-i18n="setbackRestart">Restart my streak gently</button>
+          </section>
+
+          <section class="panel" data-support="journal" aria-labelledby="journalTitle">
+            <h2 id="journalTitle" data-i18n="journalTitle">My Farm Journal</h2>
+            <p class="muted" data-i18n="journalText">Thoughts, struggles, achievements. Stored only on this device.</p>
+            <label class="sr-only" for="journalInput" data-i18n="journalTitle">My Farm Journal</label>
+            <textarea id="journalInput" rows="4" data-i18n-placeholder="journalPlaceholder" placeholder="What's on your mind right now?"></textarea>
+            <button class="btn btn-primary btn-block" id="journalSave" type="button" data-i18n="journalSave">Save entry</button>
+            <ul class="journal-list" id="journalList"></ul>
+            <p class="empty-note" id="journalEmpty" data-i18n="journalEmpty">No entries yet.</p>
+          </section>
+        </div>
+        <p class="fine-print" data-i18n="disclaimer">Healing Farm is a supportive habit tool, not medical treatment.</p>
+      </section>
+
+      <!-- ============ DAILY GROWTH ============ -->
+      <section class="view" id="view-growth" aria-labelledby="growthTitle" hidden>
+        <div class="page-head"><p class="eyebrow" data-i18n="eyebrowOptional">Optional</p><h2 id="growthTitle" data-i18n="growthTitle">Today's Growth</h2><p data-i18n="growthSub">Small real-world steps. They never change your tree timer or balance.</p></div>
+
+        <section class="panel" aria-labelledby="goalTitle">
+          <h2 id="goalTitle" data-i18n="goalTitle">My personal goal</h2>
+          <label for="goalInput" data-i18n="goalLabel">One goal you are growing toward</label>
+          <input id="goalInput" type="text" maxlength="120" autocomplete="off" data-i18n-placeholder="goalPlaceholder" placeholder="e.g. Read 10 minutes every evening">
+          <label for="intentionInput" data-i18n="intentionLabel">Today's intention</label>
+          <input id="intentionInput" type="text" maxlength="120" autocomplete="off" data-i18n-placeholder="intentionPlaceholder" placeholder="One kind intention for today">
+          <button class="btn btn-soft btn-block" id="goalSave" type="button" data-i18n="goalSave">Save goal</button>
+          <p class="hint" id="goalSaved" role="status"></p>
+        </section>
+
+        <section class="panel" aria-labelledby="activitiesTitle">
+          <div class="panel-head">
+            <h2 id="activitiesTitle" data-i18n="growthTitle">Today's Growth</h2>
+            <span class="soft-count" id="growthCount"></span>
+          </div>
+          <ul class="check-list" id="activityList"></ul>
+          <details class="reflection" open>
+            <summary data-i18n="reflectionTitle">Daily reflection</summary>
+            <label><span data-i18n="reflectFeeling">How are you feeling today?</span><input id="reflectFeeling" type="text" autocomplete="off" data-i18n-placeholder="reflectFeelingPh" placeholder="A few honest words"></label>
+            <label><span data-i18n="reflectWent">What went well?</span><textarea id="reflectWent" rows="2" data-i18n-placeholder="reflectWentPh" placeholder="One thing, however small"></textarea></label>
+            <label><span data-i18n="reflectImprove">What would you like to improve?</span><textarea id="reflectImprove" rows="2" data-i18n-placeholder="reflectImprovePh" placeholder="One gentle next step"></textarea></label>
+            <button class="btn btn-soft" id="reflectionSave" type="button" data-i18n="reflectionSave">Save reflection</button>
+            <p class="hint" id="reflectionSaved" role="status"></p>
+          </details>
+        </section>
+      </section>
+
+      <!-- ============ PROFILE ============ -->
+      <section class="view" id="view-profile" aria-labelledby="profileTitle" hidden>
+        <div class="page-head"><p class="eyebrow" data-i18n="settingsEyebrow">Settings</p><h2 id="profileTitle" data-i18n="profileTitle">Profile</h2><p data-i18n="profileSub">No account, no registration. Everything stays on this device.</p></div>
+
+        <section class="panel" aria-labelledby="balanceTitle">
+          <h2 id="balanceTitle" data-i18n="balanceTitle">Virtual balance</h2>
+          <p class="big-balance" id="profileBalance">$0.00</p>
+          <p class="muted" id="balanceNote"></p>
+        </section>
+
+        <section class="panel" aria-labelledby="settingsTitle">
+          <h2 id="settingsTitle" data-i18n="preferences">Preferences</h2>
+          <div class="setting-row">
+            <div><strong data-i18n="languageTitle">Language</strong><p data-i18n="languageText">Detected automatically. Your choice is remembered.</p></div>
+            <select id="langSelect" class="lang-select" data-i18n-aria="languageTitle" aria-label="Language">
+              <option value="en" selected>English</option>
+              <option value="ar">العربية</option>
+              <option value="es">Español</option>
+              <option value="fr">Français</option>
+              <option value="pt">Português</option>
+              <option value="de">Deutsch</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div><strong data-i18n="focusTitle">Your focus</strong><p data-i18n="focusText">Shapes suggestions and support. Change anytime.</p></div>
+            <select id="focusSelect" data-i18n-aria="focusTitle" aria-label="Your focus">
+              <option value="recovery" data-i18n="focusRecovery">Recovery &amp; Rebuilding</option>
+              <option value="growth" data-i18n="focusGrowth">Personal Growth</option>
+              <option value="both" data-i18n="focusBoth">A combination of both</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div><strong data-i18n="soundTitle">Sound &amp; haptics</strong><p data-i18n="soundText">Gentle chimes when you plant.</p></div>
+            <button class="switch" id="soundToggle" type="button" role="switch" aria-checked="true" data-i18n-aria="soundTitle" aria-label="Sound and haptics"><span></span></button>
+          </div>
+          <div class="setting-row">
+            <div><strong data-i18n="remindersTitle">Reminders</strong><p data-i18n="remindersText">A nudge when a tree is ready. Works best installed.</p></div>
+            <button class="switch" id="remindToggle" type="button" role="switch" aria-checked="false" data-i18n-aria="remindersTitle" aria-label="Reminders"><span></span></button>
+          </div>
+          <div class="setting-row">
+            <div><strong data-i18n="farmNameTitle">Farm name</strong><p data-i18n="farmNameText">Make it yours.</p></div>
+            <input id="farmNameInput" type="text" maxlength="28" autocomplete="off" data-i18n-aria="farmNameTitle" aria-label="Farm name" data-i18n-placeholder="farmNamePlaceholder" placeholder="Your farm">
+          </div>
+          <button class="btn btn-soft btn-block" id="farmNameSave" type="button" data-i18n="farmNameSave">Save farm name</button>
+        </section>
+
+        <section class="panel" aria-labelledby="customizeTitle">
+          <h2 id="customizeTitle" data-i18n="customizeTitle">Farm customization</h2>
+          <div class="setting-row">
+            <div><strong data-i18n="treeVariety">Tree variety for new trees</strong><p id="varietyHint"></p></div>
+            <select id="varietySelect" data-i18n-aria="treeVariety" aria-label="Tree variety">
+              <option value="oak" data-i18n="varietyOak">Oak</option>
+              <option value="pine" data-i18n="varietyPine">Pine</option>
+              <option value="blossom" data-i18n="varietyBlossom">Blossom</option>
+            </select>
+          </div>
+          <p class="muted" data-i18n="decorTitle">Decorations (earned, never bought)</p>
+          <div class="setting-row"><div><strong data-i18n="decorFlowers">Flowers</strong><p class="decor-hint" data-decor-hint="flowers"></p></div>
+            <button class="switch decor-toggle" data-decor="flowers" type="button" role="switch" aria-checked="true" data-i18n-aria="decorFlowers" aria-label="Flowers"><span></span></button></div>
+          <div class="setting-row"><div><strong data-i18n="decorBench">Bench</strong><p class="decor-hint" data-decor-hint="bench"></p></div>
+            <button class="switch decor-toggle" data-decor="bench" type="button" role="switch" aria-checked="true" data-i18n-aria="decorBench" aria-label="Bench"><span></span></button></div>
+          <div class="setting-row"><div><strong data-i18n="decorPond">Pond</strong><p class="decor-hint" data-decor-hint="pond"></p></div>
+            <button class="switch decor-toggle" data-decor="pond" type="button" role="switch" aria-checked="true" data-i18n-aria="decorPond" aria-label="Pond"><span></span></button></div>
+        </section>
+
+        <section class="panel plus" aria-labelledby="plusTitle">
+          <h2 id="plusTitle" data-i18n="plusTitle">✨ Healing Farm Plus</h2>
+          <p data-i18n="plusText">Coming later: premium environments, more customization, detailed insights, and cloud sync.</p>
+          <p class="muted" data-i18n="plusComing">Coming later — essential support stays free forever.</p>
+          <button class="btn btn-soft btn-block" id="plusInterestBtn" type="button" data-i18n="plusInterest">I'm interested</button>
+        </section>
+
+        <section class="panel donate" aria-labelledby="donateTitle">
+          <div><h2 id="donateTitle" data-i18n="donateTitle">☕ Support Healing Farm</h2><p data-i18n="donateText">Free for everyone, forever.</p></div>
+          <a id="donateBtn" class="btn btn-donate" href="#" target="_blank" rel="noopener" data-i18n="donateBtn">Donate</a>
+        </section>
+
+        <section class="panel" aria-labelledby="shareTitle">
+          <h2 id="shareTitle" data-i18n="shareTitle">Share my farm</h2>
+          <p class="muted" data-i18n="shareText">Share your progress, privately — no personal details.</p>
+          <button class="btn btn-primary btn-block" id="shareBtn" type="button" data-i18n="shareBtn">Share my farm</button>
+        </section>
+
+        <section class="panel" aria-labelledby="installTitle">
+          <h2 id="installTitle" data-i18n="installTitle">Use it like an app</h2>
+          <p class="muted" data-i18n="installText">Install Healing Farm for one-tap access, offline use, shortcuts, and reminders.</p>
+          <p class="hint" id="installHint" data-i18n="installHint">Android (Chrome): menu ⋮ → Add to Home screen.</p>
+          <button id="installBtn" class="btn btn-primary btn-block" type="button" hidden data-i18n="installBtn">Install app</button>
+        </section>
+        <p class="fine-print" data-i18n="privacyFine">Your data is stored only on this device.</p>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Primary">
+      <button type="button" class="nav-item is-active" data-view="farm" aria-current="page"><span aria-hidden="true">🌱</span><span class="nav-label" data-i18n="navFarm">Farm</span></button>
+      <button type="button" class="nav-item" data-view="progress"><span aria-hidden="true">🌳</span><span class="nav-label" data-i18n="navProgress">Progress</span></button>
+      <button type="button" class="nav-item" data-view="support"><span aria-hidden="true">💚</span><span class="nav-label" data-i18n="navSupport">Support</span></button>
+      <button type="button" class="nav-item" data-view="growth"><span aria-hidden="true">🌿</span><span class="nav-label" data-i18n="navGrowth">Daily Growth</span></button>
+      <button type="button" class="nav-item" data-view="profile"><span aria-hidden="true">👤</span><span class="nav-label" data-i18n="navProfile">Profile</span></button>
+    </nav>
+  </div>
+
+  <!-- Onboarding -->
+  <div class="modal-backdrop" id="welcomeModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+      <div class="modal-emoji" aria-hidden="true">🌱</div>
+      <p class="eyebrow" data-i18n="welcomeEyebrow">Welcome</p>
+      <h2 id="welcomeTitle" data-i18n="welcomeTitle">Welcome to Healing Farm</h2>
+      <p data-i18n="welcomeText">Grow a peaceful farm through consistency.</p>
+      <p><strong data-i18n="focusAskTitle">What brings you to Healing Farm?</strong></p>
+      <div class="choice-row" role="group" aria-labelledby="welcomeTitle">
+        <button class="btn btn-soft choice" type="button" data-focus-choice="recovery" data-i18n="focusRecovery">Recovery &amp; Rebuilding</button>
+        <button class="btn btn-soft choice" type="button" data-focus-choice="growth" data-i18n="focusGrowth">Personal Growth</button>
+        <button class="btn btn-soft choice" type="button" data-focus-choice="both" data-i18n="focusBoth">A combination of both</button>
+      </div>
+      <button id="startBtn" class="btn btn-primary btn-block" type="button" data-i18n="welcomeBegin">Begin my farm</button>
+      <button id="headStartBtn" class="btn btn-ghost btn-block" type="button" data-i18n="welcomeHeadStart">I already have a streak</button>
+      <div id="headStartBox" hidden>
+        <label for="headStartDays" data-i18n="headStartLabel">Clean days so far</label>
+        <input id="headStartDays" type="number" min="0" max="3650" inputmode="numeric" data-i18n-placeholder="headStartPlaceholder" placeholder="e.g. 5">
+        <button id="headStartConfirm" class="btn btn-primary btn-block" type="button" data-i18n="headStartConfirm">Bank my trees</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Setback -->
+  <div class="modal-backdrop" id="setbackModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="setbackModalTitle">
+      <div class="modal-emoji" aria-hidden="true">💚</div>
+      <h2 id="setbackModalTitle" data-i18n="setbackModalTitle">Your journey isn't erased.</h2>
+      <p data-i18n="setbackModalText">Your forest is still here.</p>
+      <button id="setbackConfirm" class="btn btn-primary btn-block" type="button" data-i18n="setbackConfirm">Restart my streak</button>
+      <button class="btn btn-ghost btn-block" data-close="setbackModal" type="button" data-i18n="notNow">Not now</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="leafLayer" class="leaf-layer" aria-hidden="true"></div>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

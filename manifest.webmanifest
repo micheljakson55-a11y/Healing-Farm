@@ -1,0 +1,60 @@
+{
+  "name": "Healing Farm",
+  "short_name": "Healing Farm",
+  "description": "Grow a peaceful farm through consistency. One tree every 3 clean hours, worth $0.05 virtual. Setbacks never erase your forest.",
+  "lang": "en",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F5F2E9",
+  "theme_color": "#354B3A",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Plant a tree",
+      "short_name": "Plant",
+      "description": "Open your farm and plant a ready tree",
+      "url": "./index.html?action=plant",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Urge SOS",
+      "short_name": "SOS",
+      "description": "Breathing exercise for urges",
+      "url": "./index.html?action=sos",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}
