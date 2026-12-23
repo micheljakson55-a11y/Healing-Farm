@@ -227,6 +227,7 @@
             <div class="edit-bar" id="editBar" hidden>
               <p class="placement-hint" data-i18n="editHint">Tap a tree or decoration, then tap an empty spot. Nothing is saved until you confirm.</p>
               <div class="button-row">
+                <button class="btn btn-ghost" id="editMoveBtn" type="button" data-i18n="treePopoverMove" disabled>Move</button>
                 <button class="btn btn-ghost" id="editReturnBtn" type="button" data-i18n="returnToInventory" disabled>Return to inventory</button>
                 <button class="btn btn-ghost" id="editCancelBtn" type="button" data-i18n="editCancel">Cancel</button>
                 <button class="btn btn-primary" id="editConfirmBtn" type="button" data-i18n="editConfirm">Confirm</button>
@@ -600,11 +601,11 @@
           <div class="setting-row"><div><strong data-i18n="decorBench">Bench</strong><p class="decor-hint" data-decor-hint="bench"></p></div>
             <button class="switch decor-toggle" data-decor="bench" type="button" role="switch" aria-checked="true" data-i18n-aria="decorBench" aria-label="Bench"><span></span></button></div>
           <div class="setting-row"><div><strong data-i18n="decorPond">Pond</strong><p class="decor-hint" data-decor-hint="pond"></p></div>
+            <button class="switch decor-toggle" data-decor="pond" type="button" role="switch" aria-checked="true" data-i18n-aria="decorPond" aria-label="Pond"><span></span></button></div>
           <div class="setting-row"><div><strong data-i18n="decorLanterns">Lanterns</strong><p class="decor-hint" data-decor-hint="lanterns"></p></div>
             <button class="switch decor-toggle" data-decor="lanterns" type="button" role="switch" aria-checked="false" data-i18n-aria="decorLanterns" aria-label="Lanterns"><span></span></button></div>
           <div class="setting-row"><div><strong data-i18n="decorStones">Stones</strong><p class="decor-hint" data-decor-hint="stones"></p></div>
             <button class="switch decor-toggle" data-decor="stones" type="button" role="switch" aria-checked="false" data-i18n-aria="decorStones" aria-label="Stones"><span></span></button></div>
-            <button class="switch decor-toggle" data-decor="pond" type="button" role="switch" aria-checked="true" data-i18n-aria="decorPond" aria-label="Pond"><span></span></button></div>
         </section>
 
         <section class="panel plus" aria-labelledby="plusTitle">

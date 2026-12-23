@@ -199,3 +199,9 @@ persists until **Confirm**; **Cancel** restores the pre-edit farm.
 - Tactile: tree tap sway+scale bounce, sapling emergence (soil puff → sprout ease-out) on plant, flower tap petal burst, compact unlock toast for new decorations/milestones (seeded silently for existing farms, `unlocksSeen`).
 - Audio: ambient wind/water is **off by default** (`state.ambientSound`, Settings toggle); existing mute is the master switch. Web Audio synthesis only, `AudioContext` created/resumed only after an explicit user gesture.
 - Performance: the 1s timer tick (`tickCountdown`) updates only countdown/progress/streak text — it never re-renders the SVG farm or inventory. Full renders happen on real state changes.
+
+## State schema v2 + transactional edit buffer
+- localStorage key `healingFarmV1`, `state.version=2`. `migrateState(old)` is pure/idempotent: preserves trees, streak timestamps, journal, settings; count-only inventory expands to deterministic-id items; inventory items are `{id, earnedAt, species}` (Oak/Pine/Blossom variety stamped at earning, preserved through plant/return/merge).
+- Progression Engine: timestamps only (`streakStart`/`nextTreeAt`, 1 tree/3h); setback resets streak timer only.
+- Inventory: unplaced trees + unlocked decorations (Flowers, Bench, Pond, Lanterns, Stones). Pond is a fixed landmark slot (id 8); Settings toggles mirror placement.
+- Placement Map: `trees[]` spot->tree id, `decorations.placed[]` slot->decoration id. Edit Mode is transactional: `editSession={committed, draft}`; UI mutates draft, `save()` blocked so storage holds committed; Confirm commits draft in one localStorage write; Cancel discards draft and restores committed.

@@ -127,16 +127,17 @@ const DISTRACTIONS = [
 ];
 const CONGRATS = ["congrats1","congrats2","congrats3","congrats4"];
 const DECOR_UNLOCK = { stones: 3, flowers: 5, bench: 10, lanterns: 15, pond: 25 };
-const DECOR_KINDS = ["flowers", "bench", "lanterns", "stones"]; // placeable; pond stays a landscape toggle
-const DECOR_ICON = { flowers: "🌸", bench: "🪑", lanterns: "🏮", stones: "🪨" };
+const DECOR_KINDS = ["flowers", "bench", "pond", "lanterns", "stones"]; // all placeable; pond is a fixed landmark slot
+const DECOR_ICON = { flowers: "🌸", bench: "🪑", pond: "💧", lanterns: "🏮", stones: "🪨" };
 /* Decoration slots sit around the meadow edges, distinct from tree
    plots, so decorations never block planting. x/y in % of scene. */
 const DECOR_SLOTS = [
   { id: 0, x: 6, y: 30 }, { id: 1, x: 94, y: 30 }, { id: 2, x: 6, y: 14 },
   { id: 3, x: 94, y: 14 }, { id: 4, x: 50, y: 4 }, { id: 5, x: 22, y: 4 },
   { id: 6, x: 78, y: 4 }, { id: 7, x: 50, y: 34 },
+  { id: 8, x: 80, y: 20, fixed: true }, // pond landmark (SVG pond lives here)
 ];
-const DECOR_DEFAULT_SLOT = { flowers: 0, bench: 2, lanterns: 1, stones: 3 };
+const DECOR_DEFAULT_SLOT = { flowers: 0, bench: 2, pond: 8, lanterns: 1, stones: 3 };
 const SCHEMA_VERSION = 2;
 const VARIETY_UNLOCK = { oak: 0, pine: 5, blossom: 25 };
 
@@ -148,7 +149,7 @@ function defaultState() {
     nextTreeAt: null,
     bestStreakMs: 0,
     unplanted: 0,              // mirror of inventory.length (back-compat)
-    inventory: [],             // [{id, earnedAt}] unplaced earned trees
+    inventory: [],             // [{id, earnedAt, species}] unplaced earned trees (variety preserved)
     trees: [],                 // [{id, earnedAt, plot, spot, x, y, species, plantedAt}]
     decorations: { placed: [] }, // [{id, kind, slot, x, y}] placement map for decor
     setbacks: 0,
@@ -206,6 +207,13 @@ function uniqueTreeId(earnedAt, taken) {
   return id;
 }
 function syncInventoryCount(s) { s.unplanted = (s.inventory || []).length; return s; }
+function validSpecies(v) { return VARIETY_UNLOCK.hasOwnProperty(v) ? v : "oak"; }
+function currentVariety(s) {
+  const st = s || state;
+  const earned = (st.trees || []).length + (st.inventory || []).length;
+  const v = validSpecies(st.treeVariety);
+  return earned >= VARIETY_UNLOCK[v] ? v : "oak";
+}
 
 /* ---------- safe migration (any old schema -> v2) ----------
    Pure function: takes the parsed stored object, returns a complete
@@ -239,7 +247,7 @@ function migrateState(old) {
     return { id, earnedAt, plot, spot,
       x: typeof tr.x === "number" ? tr.x : legacy.x,
       y: typeof tr.y === "number" ? tr.y : legacy.y,
-      species: tr.species || "oak", plantedAt };
+      species: validSpecies(tr.species), plantedAt };
   }).filter((tr, i, arr) => arr.findIndex((x) => x.id === tr.id) === i);
   // Inventory: prefer stored items; otherwise expand the old count.
   if (Array.isArray(old && old.inventory)) {
@@ -249,7 +257,7 @@ function migrateState(old) {
         const earnedAt = typeof it.earnedAt === "number" ? it.earnedAt : (s.nextTreeAt || Date.now());
         let id = typeof it.id === "string" && it.id ? it.id : null;
         if (!id || taken.has(id)) id = uniqueTreeId(earnedAt, taken); else taken.add(id);
-        return { id, earnedAt };
+        return { id, earnedAt, species: validSpecies(it.species || (old && old.treeVariety)) };
       });
   } else {
     const count = Math.max(0, ((old && old.unplanted) || 0) + ((old && old.unplantedGolden) || 0));
@@ -258,7 +266,7 @@ function migrateState(old) {
       // Earned on schedule: the oldest waiting tree was due
       // (count - i) intervals before the next scheduled tree.
       const earnedAt = s.nextTreeAt ? s.nextTreeAt - (count - i) * TREE_MS : (i + 1) * TREE_MS;
-      s.inventory.push({ id: uniqueTreeId(earnedAt, taken), earnedAt });
+      s.inventory.push({ id: uniqueTreeId(earnedAt, taken), earnedAt, species: validSpecies(old && old.treeVariety) });
     }
   }
   syncInventoryCount(s);
@@ -297,6 +305,14 @@ function migrateState(old) {
     ["flowers", "bench"].forEach((kind) => {
       if (n >= DECOR_UNLOCK[kind] && s.decor[kind]) addDecor(kind, DECOR_DEFAULT_SLOT[kind]);
     });
+  }
+  // Pond was a landscape toggle before it joined Inventory/Placement:
+  // if it was showing (unlocked + toggled on) keep it placed; if the
+  // toggle was off it stays in inventory, ready to place.
+  {
+    const n = s.trees.length + s.inventory.length;
+    if (!seenDecor.has("pond") && n >= DECOR_UNLOCK.pond && s.decor.pond) addDecor("pond", DECOR_DEFAULT_SLOT.pond);
+    s.decor.pond = seenDecor.has("pond");
   }
   // Backfill history from existing planted trees so the calendar is honest.
   s.trees.forEach((tr) => {
@@ -372,7 +388,7 @@ function mergeFarmState(local, remote) {
   const takenIds = new Set([...plantedIds, ...out.inventory.map((it) => it.id)]);
   while (out.inventory.length < wantInventory) {
     const earnedAt = (out.nextTreeAt || Date.now()) - (wantInventory - out.inventory.length) * TREE_MS;
-    out.inventory.push({ id: uniqueTreeId(earnedAt, takenIds), earnedAt });
+    out.inventory.push({ id: uniqueTreeId(earnedAt, takenIds), earnedAt, species: currentVariety(out) });
   }
   syncInventoryCount(out);
   // Decorations: union by kind, local placement wins, slot dedupe.
@@ -383,6 +399,8 @@ function mergeFarmState(local, remote) {
   out.decorations = { placed: [...decorByKind.values()].filter((d) => {
     if (usedSlots.has(d.slot)) return false; usedSlots.add(d.slot); return true;
   }) };
+  out.decor = Object.assign({}, b.decor || {}, a.decor || {});
+  DECOR_KINDS.forEach((k) => { out.decor[k] = out.decorations.placed.some((d) => d.kind === k); });
   out.onboarded = !!(a.onboarded || b.onboarded);
   out.streakStart = a.streakStart && b.streakStart ? Math.min(a.streakStart, b.streakStart)
     : (a.streakStart || b.streakStart || null);
@@ -696,7 +714,7 @@ function collectEarned() {
   const taken = new Set([...state.trees.map((t) => t.id), ...state.inventory.map((i) => i.id)]);
   while (Date.now() >= state.nextTreeAt) {
     const earnedAt = state.nextTreeAt;
-    state.inventory.push({ id: uniqueTreeId(earnedAt, taken), earnedAt });
+    state.inventory.push({ id: uniqueTreeId(earnedAt, taken), earnedAt, species: currentVariety() });
     state.nextTreeAt += TREE_MS;
     earned += 1;
   }
@@ -729,9 +747,14 @@ function treeSVG(i, size, species, stageName) {
   let body;
   if (stageName === "sapling") {
     // Distinct sprout: stem + two young leaves.
+    const leaf = species === "blossom" ? "#e8b7c3" : species === "pine" ? "#4f7355" : "#93b184";
+    const leaf2 = species === "blossom" ? "#f6dbe2" : species === "pine" ? "#6d9a72" : "#78966C";
     body = '<path d="M20 58 V34" stroke="#5d8260" stroke-width="3.5" stroke-linecap="round"/>'
-      + '<path d="M20 40 Q6 38 5 24 Q19 25 20 40Z" fill="#93b184"/>'
-      + '<path d="M20 34 Q34 32 35 18 Q21 19 20 34Z" fill="#78966C"/>'
+      + (species === "pine"
+        ? '<path d="M20 22 L27 36 H13 Z" fill="' + leaf + '"/><path d="M20 32 L29 46 H11 Z" fill="' + leaf2 + '"/>'
+        : '<path d="M20 40 Q6 38 5 24 Q19 25 20 40Z" fill="' + leaf + '"/>'
+          + '<path d="M20 34 Q34 32 35 18 Q21 19 20 34Z" fill="' + leaf2 + '"/>'
+          + (species === "blossom" ? '<circle cx="20" cy="30" r="3" fill="#fff3f6"/>' : ''))
       + '<ellipse cx="20" cy="58" rx="9" ry="3" fill="#D8B98C" opacity=".8"/>';
     return '<svg width="' + size + '" height="' + Math.round(size * 1.5) + '" viewBox="0 0 40 60" aria-hidden="true">' + body + '</svg>';
   }
@@ -743,7 +766,8 @@ function treeSVG(i, size, species, stageName) {
     body = young
       ? '<path d="M20 14 L30 34 H25 L33 48 H7 L15 34 H10 Z" fill="#6d9a72"/>'
       : '<path d="M20 2 L34 30 H27 L38 50 H2 L13 30 H6 Z" fill="#4f7355"/>'
-        + (developing ? '<circle cx="16" cy="34" r="2" fill="#B77C65"/><circle cx="25" cy="42" r="2" fill="#B77C65"/>' : '');
+        + (developing ? '<circle cx="16" cy="34" r="2" fill="#B77C65"/><circle cx="25" cy="42" r="2" fill="#B77C65"/>'
+          : '<path d="M20 18 L30 38 H10 Z" fill="#5d8260" opacity=".55"/><circle cx="15" cy="40" r="2" fill="#B77C65"/><circle cx="26" cy="46" r="2" fill="#B77C65"/><circle cx="21" cy="30" r="2" fill="#B77C65"/>');
   } else if (species === "blossom") {
     body = young
       ? '<circle cx="20" cy="26" r="11" fill="#f0c9d4"/><circle cx="13" cy="32" r="7" fill="#e8b7c3"/><circle cx="27" cy="32" r="7" fill="#f6dbe2"/>'
@@ -847,7 +871,7 @@ function renderSpots() {
   dField.innerHTML = "";
   dField.hidden = !showDecor;
   if (showDecor) {
-    DECOR_SLOTS.filter((sl) => !decorSlotOccupied(sl, placement.decorKind)).forEach((slot) => {
+    DECOR_SLOTS.filter((sl) => !decorSlotOccupied(sl, placement.decorKind) && (placement.decorKind === "pond" ? sl.fixed : !sl.fixed)).forEach((slot) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "plant-spot decor-spot";
@@ -864,7 +888,7 @@ function renderDecorations() {
   const field = $("decorField");
   if (!field) return;
   field.innerHTML = "";
-  state.decorations.placed.forEach((d) => {
+  state.decorations.placed.filter((d) => d.kind !== "pond").forEach((d) => { // pond visual is the SVG landmark
     const el = document.createElement("div");
     el.className = "farm-decor decor-" + d.kind +
       (placement.mode === "edit" ? " move-selectable" : "") +
@@ -903,7 +927,7 @@ function plantAt(spot) {
   const used = new Set(state.trees.map((tr) => tr.plot));
   let plot = 0; while (used.has(plot)) plot += 1;
   state.trees.push({ id: item.id, earnedAt: item.earnedAt, plot, spot: spot.id,
-    x: spot.x, y: spot.y, species: state.treeVariety || "oak", plantedAt: Date.now() });
+    x: spot.x, y: spot.y, species: validSpecies(item.species), plantedAt: Date.now() });
   syncInventoryCount(state);
   assertNoMint(before, "planting");
   const rec = dayRecord(today()); rec.planted += 1; rec.checkin = true;
@@ -932,9 +956,12 @@ function placeDecorAt(slot) {
   const kind = placement.decorKind;
   if (!kind || !decorUnlocked(kind) || decorSlotOccupied(slot, kind)) return false;
   const before = totals();
+  if (kind === "pond" && !slot.fixed) return false;
+  if (kind !== "pond" && slot.fixed) return false;
   const existing = state.decorations.placed.find((d) => d.kind === kind);
   if (existing) { existing.slot = slot.id; existing.x = slot.x; existing.y = slot.y; }
   else state.decorations.placed.push({ id: "decor-" + kind, kind, slot: slot.id, x: slot.x, y: slot.y });
+  state.decor[kind] = true; // Settings toggle mirrors placement
   assertNoMint(before, "placing a decoration");
   placement.decorKind = null;
   if (placement.mode !== "edit") {
@@ -951,12 +978,13 @@ function returnSelectedToInventory() {
     const idx = state.trees.findIndex((tr) => tr.id === placement.treeId);
     if (idx < 0) return false;
     const tree = state.trees.splice(idx, 1)[0];
-    state.inventory.push({ id: tree.id, earnedAt: tree.earnedAt }); // identity preserved
+    state.inventory.push({ id: tree.id, earnedAt: tree.earnedAt, species: validSpecies(tree.species) }); // identity + variety preserved
     state.inventory.sort((a, b) => a.earnedAt - b.earnedAt);
     syncInventoryCount(state);
     placement.treeId = null;
   } else if (placement.decorKind) {
     state.decorations.placed = state.decorations.placed.filter((d) => d.kind !== placement.decorKind);
+    state.decor[placement.decorKind] = false;
     placement.decorKind = null;
   } else return false;
   assertNoMint(before, "returning to inventory");
@@ -965,13 +993,28 @@ function returnSelectedToInventory() {
   buzz(20);
   return true;
 }
-/* ---------- Edit Mode session ---------- */
+/* ---------- Edit Mode: transactional draft/commit buffer ----------
+   committed = deep snapshot of the live placement map on entry.
+   draft     = the working copy the UI mutates (state.trees /
+               state.inventory / state.decorations point at it).
+   save() is blocked while a session is open, so localStorage still
+   holds the committed map. Confirm swaps draft in and persists in
+   ONE localStorage write (atomic); Cancel discards the draft and
+   restores committed untouched. */
+function placementSnapshot() {
+  return JSON.parse(JSON.stringify({
+    trees: state.trees, inventory: state.inventory,
+    decorations: state.decorations, decor: state.decor,
+  }));
+}
 function enterEditMode() {
   if (placement.mode === "edit") return;
-  editSession = JSON.parse(JSON.stringify({
-    trees: state.trees, inventory: state.inventory,
-    decorations: state.decorations,
-  }));
+  editSession = { committed: placementSnapshot(), draft: null };
+  editSession.draft = placementSnapshot();
+  state.trees = editSession.draft.trees;
+  state.inventory = editSession.draft.inventory;
+  state.decorations = editSession.draft.decorations;
+  state.decor = editSession.draft.decor;
   placement = { mode: "edit", treeId: null, decorKind: null, inventoryId: null };
   hideTreePopover();
   renderFarm(false); renderDashboard();
@@ -979,6 +1022,12 @@ function enterEditMode() {
 }
 function confirmEdit() {
   if (!editSession) return;
+  // Commit: draft becomes the live map, persisted in one write.
+  state.trees = editSession.draft.trees;
+  state.inventory = editSession.draft.inventory;
+  state.decorations = editSession.draft.decorations;
+  state.decor = editSession.draft.decor;
+  syncInventoryCount(state);
   editSession = null; // clear first so save() persists the session
   placement = { mode: null, treeId: null, decorKind: null, inventoryId: null };
   hideTreePopover();
@@ -990,9 +1039,10 @@ function confirmEdit() {
 }
 function cancelEdit() {
   if (!editSession) return;
-  state.trees = editSession.trees;
-  state.inventory = editSession.inventory;
-  state.decorations = editSession.decorations;
+  state.trees = editSession.committed.trees;
+  state.inventory = editSession.committed.inventory;
+  state.decorations = editSession.committed.decorations;
+  state.decor = editSession.committed.decor;
   syncInventoryCount(state);
   editSession = null;
   placement = { mode: null, treeId: null, decorKind: null, inventoryId: null };
@@ -1013,6 +1063,7 @@ function enterPlantMode(inventoryId) {
   if (placement.mode === "plant") $("farmScene").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
 }
 function plantOne() { enterPlantMode(null); } // legacy entry (button + deep link)
+window.__hfEditBuffer = () => editSession;
 window.__hfPlacementMap = placementMap;
 window.__hfDecorPlacementMap = decorPlacementMap;
 
@@ -1024,7 +1075,7 @@ function startStreak(headStartMs) {
   const taken = new Set([...state.trees.map((t) => t.id), ...state.inventory.map((i) => i.id)]);
   for (let i = 0; i < banked; i++) {
     const earnedAt = state.streakStart + (i + 1) * TREE_MS; // scheduled, deterministic
-    state.inventory.push({ id: uniqueTreeId(earnedAt, taken), earnedAt });
+    state.inventory.push({ id: uniqueTreeId(earnedAt, taken), earnedAt, species: currentVariety() });
   }
   syncInventoryCount(state);
   state.nextTreeAt = state.streakStart + (banked + 1) * TREE_MS;
@@ -1127,7 +1178,7 @@ function renderFarm(justPlanted) {
   $("birds").hidden = !(n >= 5 && !night && mins >= 20 && mins < 45);
   const bf = $("butterflies");
   if (bf) bf.hidden = !(n >= 3 && !night && skyClass() !== "sky-dusk" && mins < 30);
-  $("pond").hidden = !(n >= DECOR_UNLOCK.pond && state.decor.pond);
+  $("pond").hidden = !(earnedTrees() >= DECOR_UNLOCK.pond && state.decorations.placed.some((d) => d.kind === "pond"));
   const pondTap = $("pondTap"); if (pondTap) pondTap.hidden = $("pond").hidden;
   $("bench").hidden = true; // bench is a placed decoration now (renderDecorations)
   $("fireflies").hidden = !night;
@@ -1201,7 +1252,7 @@ function renderFarm(justPlanted) {
       const info = t("treeInfo", {
         species: t(tree.species === "pine" ? "varietyPine" : tree.species === "blossom" ? "varietyBlossom" : "varietyOak"),
         stage: t(stageKey),
-        age: ageDays < 1 ? t("treeAgeToday") : t("treeAgeDays", { n: num(ageDays) }),
+        age: (ageDays < 1 ? t("treeAgeToday") : t("treeAgeDays", { n: num(ageDays) })) + " · " + new Date(tree.plantedAt).toLocaleDateString(lang),
       });
       el.setAttribute("aria-label", info);
       const showInfo = () => { el.classList.remove("tap-bounce"); void el.offsetWidth; el.classList.add("tap-bounce"); setTimeout(() => el.classList.remove("tap-bounce"), 700); showTreePopover(tree, info); buzz(15); };
@@ -1222,7 +1273,7 @@ function renderFarm(justPlanted) {
         showTreePopover(tree, t("treeInfo", {
           species: t(tree.species === "pine" ? "varietyPine" : tree.species === "blossom" ? "varietyBlossom" : "varietyOak"),
           stage: t(stageKey2),
-          age: ageDays2 < 1 ? t("treeAgeToday") : t("treeAgeDays", { n: num(ageDays2) }),
+          age: (ageDays2 < 1 ? t("treeAgeToday") : t("treeAgeDays", { n: num(ageDays2) })) + " · " + new Date(tree.plantedAt).toLocaleDateString(lang),
         }));
         renderFarm(false); renderDashboard();
       };
@@ -1261,7 +1312,7 @@ function renderInventoryItems() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "inventory-item" + (placement.inventoryId === item.id && placement.mode === "plant" ? " is-chosen" : "");
-    b.textContent = "🌱 " + t("inventoryTreeItem");
+    b.textContent = "🌱 " + t(validSpecies(item.species) === "pine" ? "varietyPine" : validSpecies(item.species) === "blossom" ? "varietyBlossom" : "varietyOak");
     b.setAttribute("aria-pressed", String(placement.inventoryId === item.id && placement.mode === "plant"));
     b.addEventListener("click", () => enterPlantMode(item.id));
     wrap.appendChild(b);
@@ -1324,6 +1375,7 @@ function renderDashboard() {
   if (editBar) {
     editBar.hidden = placement.mode !== "edit";
     $("editReturnBtn").disabled = !placement.treeId && !placement.decorKind;
+    const mv = $("editMoveBtn"); if (mv) mv.disabled = !placement.treeId && !placement.decorKind;
   }
   if (!state.onboarded) {
     btn.disabled = true; btn.classList.remove("ready");
@@ -1983,6 +2035,12 @@ function init() {
   $("editConfirmBtn").addEventListener("click", confirmEdit);
   $("editCancelBtn").addEventListener("click", cancelEdit);
   $("editReturnBtn").addEventListener("click", returnSelectedToInventory);
+  const editMoveBtn = $("editMoveBtn");
+  if (editMoveBtn) editMoveBtn.addEventListener("click", () => {
+    // Move = show empty spots for the selected tree/decoration.
+    renderFarm(false); renderDashboard();
+    $("farmScene").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
+  });
   $("treePopoverClose").addEventListener("click", hideTreePopover);
   $("treePopoverReturn").addEventListener("click", returnSelectedToInventory);
   $("treePopoverMove").addEventListener("click", () => { hideTreePopover(); renderFarm(false); renderDashboard(); });
@@ -2027,7 +2085,7 @@ function init() {
         if (placed) state.decorations.placed = state.decorations.placed.filter((d) => d.kind !== kind);
         else if (decorUnlocked(kind)) {
           const slot = DECOR_SLOTS.find((sl) => sl.id === DECOR_DEFAULT_SLOT[kind] && !decorSlotOccupied(sl, kind))
-            || DECOR_SLOTS.find((sl) => !decorSlotOccupied(sl, kind));
+            || DECOR_SLOTS.find((sl) => !decorSlotOccupied(sl, kind) && (kind === "pond" ? sl.fixed : !sl.fixed));
           if (slot) state.decorations.placed.push({ id: "decor-" + kind, kind, slot: slot.id, x: slot.x, y: slot.y });
         }
         state.decor[kind] = !placed;
@@ -2058,7 +2116,14 @@ function init() {
     if (state.ambientSound) waterPlip();
   });
   const pondTap = $("pondTap");
-  if (pondTap) pondTap.addEventListener("click", () => { pondRipple(true); buzz(10); });
+  if (pondTap) pondTap.addEventListener("click", () => {
+    if (placement.mode === "edit") {
+      placement.decorKind = placement.decorKind === "pond" ? null : "pond";
+      placement.treeId = null;
+      renderFarm(false); renderDashboard(); buzz(15); return;
+    }
+    pondRipple(true); buzz(10);
+  });
   $("remindToggle").addEventListener("click", toggleReminders);
   $("farmNameSave").addEventListener("click", () => {
     state.farmName = $("farmNameInput").value.trim().slice(0, 28);
