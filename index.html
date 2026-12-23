@@ -140,6 +140,21 @@
                     <stop offset="0.4" stop-color="#F5B85A" stop-opacity="0.45"/>
                     <stop offset="1" stop-color="#F5B85A" stop-opacity="0"/>
                   </radialGradient>
+                  <radialGradient id="appleGrad" cx="35%" cy="28%" r="72%">
+                    <stop offset="0" stop-color="#96C973"/><stop offset="0.56" stop-color="#5B9251"/><stop offset="1" stop-color="#366238"/>
+                  </radialGradient>
+                  <radialGradient id="mapleGrad" cx="36%" cy="26%" r="74%">
+                    <stop offset="0" stop-color="#F6C27C"/><stop offset="0.54" stop-color="#DC7D4E"/><stop offset="1" stop-color="#9B472E"/>
+                  </radialGradient>
+                  <radialGradient id="willowGrad" cx="38%" cy="25%" r="76%">
+                    <stop offset="0" stop-color="#B9D99B"/><stop offset="0.56" stop-color="#7CA86D"/><stop offset="1" stop-color="#4A7348"/>
+                  </radialGradient>
+                  <linearGradient id="palmTrunk" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0" stop-color="#8B6847"/><stop offset="0.5" stop-color="#B48C63"/><stop offset="1" stop-color="#6F5036"/>
+                  </linearGradient>
+                  <linearGradient id="palmGrad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#88BE71"/><stop offset="0.55" stop-color="#528A50"/><stop offset="1" stop-color="#315B38"/>
+                  </linearGradient>
                   <filter id="meadowGrain" x="0" y="0" width="100%" height="100%">
                     <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/>
                     <feColorMatrix type="saturate" values="0"/>
@@ -187,6 +202,70 @@
                     <ellipse cx="568" cy="784" rx="20" ry="9"/>
                     <ellipse cx="546" cy="828" rx="24" ry="10"/>
                   </g>
+                </g>
+
+                <!-- Stage 2 progressive forest expansion landmarks (permanent once reached) -->
+                <!-- Rustic wooden fence (>= 8 trees) -->
+                <g id="farmFence" hidden opacity="0.92">
+                  <g fill="#A8825A" stroke="#6E4E33" stroke-width="1.4" stroke-linejoin="round">
+                    <rect x="68" y="544" width="12" height="44" rx="3"/>
+                    <rect x="148" y="548" width="12" height="44" rx="3"/>
+                    <rect x="228" y="550" width="12" height="44" rx="3"/>
+                    <rect x="308" y="548" width="12" height="44" rx="3"/>
+                    <rect x="388" y="544" width="12" height="44" rx="3"/>
+                    <rect x="74" y="555" width="320" height="7" rx="3" fill="#BE966C"/>
+                    <rect x="74" y="571" width="320" height="7" rx="3" fill="#B58D62"/>
+                  </g>
+                  <g fill="#A8825A" stroke="#6E4E33" stroke-width="1.4" stroke-linejoin="round">
+                    <rect x="850" y="540" width="12" height="42" rx="3"/>
+                    <rect x="932" y="542" width="12" height="42" rx="3"/>
+                    <rect x="1014" y="540" width="12" height="42" rx="3"/>
+                    <rect x="1096" y="538" width="12" height="42" rx="3"/>
+                    <rect x="856" y="551" width="246" height="7" rx="3" fill="#BE966C"/>
+                    <rect x="856" y="566" width="246" height="7" rx="3" fill="#B58D62"/>
+                  </g>
+                </g>
+
+                <!-- Wildflower meadow border tufts (>= 15 trees) -->
+                <g id="meadowBorder" hidden>
+                  <g class="flower-sway">
+                    <circle cx="96" cy="596" r="4" fill="#F8D2DF"/><circle cx="105" cy="593" r="3.4" fill="#FFF3C6"/>
+                    <circle cx="192" cy="598" r="4.2" fill="#FFF5E6"/><circle cx="201" cy="602" r="3.2" fill="#E6D2F5"/>
+                    <circle cx="286" cy="596" r="3.8" fill="#FBE29E"/><circle cx="295" cy="599" r="3.6" fill="#F4C7D5"/>
+                    <circle cx="366" cy="595" r="4" fill="#FFF5E6"/><circle cx="376" cy="598" r="3" fill="#F9D0DE"/>
+                  </g>
+                  <g class="flower-sway">
+                    <circle cx="888" cy="588" r="4" fill="#FBE29E"/><circle cx="898" cy="591" r="3.5" fill="#FFF5E6"/>
+                    <circle cx="976" cy="590" r="4.2" fill="#F5C9D7"/><circle cx="986" cy="587" r="3.2" fill="#FFF3C6"/>
+                    <circle cx="1062" cy="588" r="4" fill="#E6D2F5"/><circle cx="1072" cy="592" r="3.4" fill="#FFF5E6"/>
+                  </g>
+                </g>
+
+                <!-- Garden wooden arch over the stepping-stone path (>= 30 trees) -->
+                <g id="gardenArch" hidden>
+                  <ellipse cx="566" cy="634" rx="54" ry="8" fill="#2A442E" opacity="0.16"/>
+                  <path d="M518 634 V566 Q566 516 614 566 V634" fill="none" stroke="#7A5636" stroke-width="11" stroke-linecap="round"/>
+                  <path d="M518 634 V566 Q566 516 614 566 V634" fill="none" stroke="#B6875A" stroke-width="6.5" stroke-linecap="round"/>
+                  <path d="M512 574 Q566 520 620 574" fill="none" stroke="#5A8B5B" stroke-width="7" stroke-linecap="round" opacity="0.9"/>
+                  <circle cx="534" cy="552" r="4" fill="#F5C7D6"/><circle cx="556" cy="536" r="4.5" fill="#FFF2F6"/>
+                  <circle cx="578" cy="536" r="4" fill="#F5C7D6"/><circle cx="598" cy="554" r="4.2" fill="#FFF2F6"/>
+                  <circle cx="566" cy="532" r="3.2" fill="#F4CC69"/>
+                </g>
+
+                <!-- Cozy rustic garden shed (>= 50 trees) -->
+                <g id="gardenShed" hidden>
+                  <ellipse cx="148" cy="566" rx="58" ry="11" fill="#2A442E" opacity="0.2"/>
+                  <rect x="104" y="514" width="88" height="52" rx="3" fill="#CBB492" stroke="#7A5B3E" stroke-width="1.6"/>
+                  <line x1="122" y1="514" x2="122" y2="566" stroke="#A68C68" stroke-width="1.2" opacity="0.6"/>
+                  <line x1="172" y1="514" x2="172" y2="566" stroke="#A68C68" stroke-width="1.2" opacity="0.6"/>
+                  <rect x="134" y="530" width="28" height="36" rx="3" fill="#8C6340" stroke="#5B3F28" stroke-width="1.4"/>
+                  <circle cx="155" cy="549" r="2.2" fill="#E6C37A"/>
+                  <polygon points="94,518 148,480 202,518" fill="#8E624A" stroke="#5C3D2D" stroke-width="1.8" stroke-linejoin="round"/>
+                  <rect x="112" y="528" width="14" height="14" rx="2" fill="#FFE7A1" stroke="#6E4E33" stroke-width="1.4"/>
+                  <line x1="119" y1="528" x2="119" y2="542" stroke="#6E4E33" stroke-width="1"/>
+                  <line x1="112" y1="535" x2="126" y2="535" stroke="#6E4E33" stroke-width="1"/>
+                  <circle cx="179" cy="560" r="7" fill="#63936B"/><circle cx="187" cy="557" r="6" fill="#7FB17D"/>
+                  <circle cx="181" cy="555" r="2.2" fill="#F5C7D6"/>
                 </g>
 
                 <!-- Illustrated meadow pond (fixed landmark when unlocked at 25 trees) -->
@@ -259,6 +338,8 @@
                 </svg>
               </div>
               <div class="ambient-leaves" id="ambientLeaves" aria-hidden="true"></div>
+              <div class="weather-rain" id="weatherRain" aria-hidden="true" hidden></div>
+              <div class="season-particles" id="seasonParticles" aria-hidden="true" hidden></div>
               <button class="pond-tap" id="pondTap" type="button" data-i18n-aria="pondRippleLabel" aria-label="Tap the pond for ripples" hidden></button>
               <div class="bench" id="bench" aria-hidden="true" hidden></div>
 
@@ -336,7 +417,22 @@
                     </svg>
                   </span>
                 </button>
+                <button class="wildlife-btn wildlife-ducks" id="wildlifeDucks" type="button" data-i18n-aria="wildlifeDucks" aria-label="Ducks — tap to feed" hidden>
+                  <span aria-hidden="true">
+                    <svg class="animal-svg" viewBox="0 0 68 52" width="48" height="38">
+                      <ellipse cx="34" cy="40" rx="24" ry="5" fill="#F2FBF8" opacity="0.45"/>
+                      <ellipse cx="32" cy="32" rx="16" ry="10" fill="#FFF9EE" stroke="#C5B99E" stroke-width="1.3"/>
+                      <path d="M17 29 Q14 20 20 23 Q24 27 20 32 Z" fill="#F5ECD8"/>
+                      <circle cx="44" cy="21" r="7.5" fill="#5D8B68" stroke="#3E6347" stroke-width="1.2"/>
+                      <circle cx="46" cy="19.5" r="1.5" fill="#252D28"/>
+                      <circle cx="46.5" cy="19" r="0.45" fill="#FFFFFF"/>
+                      <path d="M51 20 L58 22 L51 25 Z" fill="#E8A24A"/>
+                      <path d="M26 30 Q33 27 40 31 Q33 36 26 30 Z" fill="#E5DAC2"/>
+                    </svg>
+                  </span>
+                </button>
               </div>
+              <div class="finds-field" id="findsField" aria-label="Hidden nature finds"></div>
               <div class="fireflies" id="fireflies" aria-hidden="true" hidden></div>
               <div class="tree-field" id="treeField" role="group" aria-label="Your farm landscape"></div>
               <div class="decor-field" id="decorField"></div>
@@ -347,6 +443,13 @@
 
             <div class="tree-popover" id="treePopover" role="status" aria-live="polite" hidden>
               <p id="treePopoverText"></p>
+              <div class="tree-popover-growth" id="treePopoverGrowth" hidden>
+                <div class="tree-popover-bar"><i id="treePopoverBarFill"></i></div>
+                <small id="treePopoverStageHint"></small>
+              </div>
+              <div class="tree-popover-actions" id="treePopoverWaterRow" hidden>
+                <button class="btn btn-soft" id="treePopoverWater" type="button" data-i18n="waterTreeBtn">💧 Water</button>
+              </div>
               <div class="tree-popover-actions" id="treePopoverActions" hidden>
                 <button class="btn btn-soft" id="treePopoverMove" type="button" data-i18n="treePopoverMove">Move</button>
                 <button class="btn btn-ghost" id="treePopoverReturn" type="button" data-i18n="returnToInventory">Return to inventory</button>
@@ -394,6 +497,17 @@
                 <span class="hud-badge" id="hudInventoryBadge" hidden></span>
               </button>
             </div>
+          </div>
+
+          <!-- Stage 3: Explore unlockable farm areas (smooth camera shortcuts) -->
+          <div class="explore-bar" role="group" data-i18n-aria="exploreLabel" aria-label="Explore farm areas">
+            <button class="explore-chip is-active" type="button" data-zone="meadow" data-i18n="zoneMeadow">Meadow</button>
+            <button class="explore-chip" type="button" data-zone="cottage" data-i18n="zoneCottage">Cottage</button>
+            <button class="explore-chip" type="button" data-zone="waterfall" data-i18n="zoneWaterfall">Waterfall</button>
+            <button class="explore-chip" type="button" data-zone="pond" data-i18n="zonePond">Pond</button>
+            <span class="explore-divider" aria-hidden="true"></span>
+            <button class="explore-chip explore-atmo" id="skyCycleBtn" type="button" data-i18n-aria="atmoTimeTitle" aria-label="Time of day">☀️</button>
+            <button class="explore-chip explore-atmo" id="weatherCycleBtn" type="button" data-i18n-aria="atmoWeatherTitle" aria-label="Weather">🌤️</button>
           </div>
 
           <div class="dashboard">
@@ -488,25 +602,49 @@
 
         <!-- Real group chat (Supabase). Guests are signed in anonymously
              automatically; the account panel below is optional. -->
-        <section class="panel chat-panel" id="groveChat" aria-labelledby="groveChatTitle" hidden>
+        <section class="panel chat-panel grove-room-en" id="groveChat" aria-labelledby="groveChatTitle" hidden>
           <div class="panel-head chat-head">
-            <div><h2 id="groveChatTitle">English Grove</h2><p class="hint" id="chatWho"></p></div>
+            <div class="chat-room-meta">
+              <div class="chat-room-title-row">
+                <span id="groveRoomBadge" class="grove-room-badge" aria-hidden="true">🌳</span>
+                <h2 id="groveChatTitle">English Grove</h2>
+                <span class="soft-count" id="groveMsgCount" hidden></span>
+              </div>
+              <p class="hint chat-who-row">
+                <span class="grove-live-dot" id="groveLiveDot" aria-hidden="true"></span>
+                <span id="groveLiveLabel" data-i18n="groveConnecting">Connecting…</span>
+                <span aria-hidden="true">·</span>
+                <span id="chatWho"></span>
+              </p>
+            </div>
             <div class="chat-head-actions">
               <button class="btn btn-ghost" id="chatEditName" type="button" data-i18n="chatEditName">Edit name</button>
               <button class="btn btn-ghost" id="chatSaveIdentity" type="button" data-i18n="chatSaveIdentity">Save my identity</button>
               <button class="btn btn-ghost" id="chatSignOut" type="button" data-i18n="chatSignOut" hidden>Sign out</button>
             </div>
           </div>
+          <p class="grove-guidelines" id="groveGuidelines" lang="en" dir="ltr"></p>
           <p class="hint" id="chatIdentityNote"></p>
           <div class="chat-messages" id="chatMessages" role="log" aria-live="polite" aria-label="English Grove"></div>
           <p class="hint" id="chatStatus" role="status" aria-live="polite"></p>
+          <div class="chat-inline-confirm" id="chatInlineConfirm" role="region" aria-live="polite" hidden>
+            <p id="chatConfirmText"></p>
+            <input id="chatConfirmInput" type="text" maxlength="500" hidden>
+            <div class="chat-confirm-actions">
+              <button class="btn btn-primary" id="chatConfirmOk" type="button" data-i18n="chatConfirmBtn">Confirm</button>
+              <button class="btn btn-ghost" id="chatConfirmCancel" type="button" data-i18n="editCancel">Cancel</button>
+            </div>
+          </div>
           <div class="reply-bar" id="replyBar" hidden>
             <span id="replyBarText"></span>
             <button class="btn btn-ghost" id="replyCancel" type="button" data-i18n="chatCancelReply">Cancel reply</button>
           </div>
           <form id="chatForm" class="chat-composer">
             <label class="sr-only" for="chatInput" data-i18n="chatPlaceholder">Write something kind…</label>
-            <textarea id="chatInput" rows="2" maxlength="500" data-i18n-placeholder="chatPlaceholder" placeholder="Write something kind…"></textarea>
+            <div class="chat-input-wrap">
+              <textarea id="chatInput" rows="2" maxlength="500" data-i18n-placeholder="chatPlaceholder" placeholder="Write something kind…"></textarea>
+              <small class="chat-char-count" id="chatCharCount" aria-hidden="true">0/500</small>
+            </div>
             <button class="btn btn-primary" id="chatSend" type="submit" data-i18n="chatSend">Send</button>
           </form>
         </section>
@@ -631,11 +769,45 @@
             <div class="progress" role="progressbar" data-i18n-aria="nextMilestoneTitle" aria-label="Next milestone" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="nextMilestoneWrap"><div class="progress-fill" id="nextMilestoneFill"></div></div>
           </div>
         </section>
-        <div class="threshold panel">
+        <section class="threshold panel rewards-hub" aria-labelledby="rewardsHubTitle">
+          <div class="rewards-head">
+            <div>
+              <h2 id="rewardsHubTitle" data-i18n="rewardsHubTitle">Rewards ledger</h2>
+              <p class="muted" id="rewardsPoolSub" data-i18n="rewardsPoolVirtual">Virtual progress ledger — not yet withdrawable.</p>
+            </div>
+            <span class="rewards-status-pill" id="rewardsStatusPill" data-i18n="rewardsStatusVirtual">Virtual · Unfunded</span>
+          </div>
           <div class="next-head"><span id="thresholdTitle"></span><strong id="thresholdPct">0%</strong></div>
-          <div class="progress" role="progressbar" data-i18n-aria="thresholdAria" aria-label="Progress toward virtual threshold" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="thresholdWrap"><div class="progress-fill" id="thresholdFill"></div></div>
-          <p class="muted" data-i18n="thresholdNote">Rewards are virtual and cannot currently be withdrawn.</p>
-        </div>
+          <div class="progress progress-ticks" role="progressbar" data-i18n-aria="thresholdAria" aria-label="Progress toward virtual threshold" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="thresholdWrap">
+            <div class="progress-fill" id="thresholdFill"></div>
+            <i class="tick" style="inset-inline-start:20%" aria-hidden="true"></i>
+            <i class="tick" style="inset-inline-start:50%" aria-hidden="true"></i>
+          </div>
+          <div class="rewards-ticks-row" aria-hidden="true"><span>$0</span><span>$1</span><span>$2.50</span><span>$5</span></div>
+          <dl class="stat-row two rewards-metrics">
+            <div><dt data-i18n="rewardsEarnedLabel">Derived balance</dt><dd id="rewardsEarnedVal">$0.00</dd></div>
+            <div><dt data-i18n="rewardsNeededLabel">Remaining to $5.00</dt><dd id="rewardsNeededVal">167</dd></div>
+          </dl>
+          <p class="muted rewards-note" id="rewardsRateNote" data-i18n="thresholdNote">Rewards are virtual and cannot currently be withdrawn.</p>
+          <div class="rewards-actions">
+            <button class="btn btn-soft" id="exportLedgerBtn" type="button" data-i18n="exportLedgerBtn">Export statement (JSON)</button>
+            <button class="btn btn-ghost" id="rewardsDonateJump" type="button" data-i18n="rewardsSupportBtn">Support the pool</button>
+          </div>
+          <div class="setting-row rewards-notify-row">
+            <div><strong data-i18n="rewardsNotifyTitle">Notify when payouts open</strong><p data-i18n="rewardsNotifyText">Saves your preference locally — no bank or email details collected.</p></div>
+            <button class="switch" id="rewardsNotifyToggle" type="button" role="switch" aria-checked="false" data-i18n-aria="rewardsNotifyTitle" aria-label="Notify when payouts open"><span></span></button>
+          </div>
+          <details class="rewards-readiness">
+            <summary data-i18n="rewardsChecklistTitle">How real payouts will unlock</summary>
+            <ul class="readiness-list">
+              <li class="is-ready"><span aria-hidden="true">✓</span><span data-i18n="readyStep1">Deterministic tree &amp; integer-cent ledger ready</span></li>
+              <li class="is-ready"><span aria-hidden="true">✓</span><span data-i18n="readyStep2">Supabase SQL blueprint &amp; anti-duplicate rules prepared</span></li>
+              <li><span aria-hidden="true">○</span><span data-i18n="readyStep3">Funded reward reserve pool established</span></li>
+              <li><span aria-hidden="true">○</span><span data-i18n="readyStep4">Verified server clock accrual &amp; fraud review live</span></li>
+              <li><span aria-hidden="true">○</span><span data-i18n="readyStep5">Regional payment partner &amp; legal review completed</span></li>
+            </ul>
+          </details>
+        </section>
         <section class="panel" aria-labelledby="calendarTitle">
           <div class="panel-head">
             <h2 id="calendarTitle" data-i18n="calendarTitle">Activity calendar</h2>
@@ -648,6 +820,25 @@
           <div class="calendar" id="calendar" role="grid" data-i18n-aria="calendarTitle" aria-label="Activity calendar"></div>
           <p class="hint"><span class="dot dot-tree"></span> <span data-i18n="calTree">tree planted</span> &nbsp; <span class="dot dot-check"></span> <span data-i18n="calCheckin">checked in</span></p>
           <p class="empty-note" id="calendarEmpty" hidden data-i18n="calendarEmpty">No recorded activity this month yet.</p>
+        </section>
+        <section class="panel" aria-labelledby="forestHistoryTitle">
+          <div class="panel-head">
+            <h2 id="forestHistoryTitle" data-i18n="forestHistoryTitle">Forest history</h2>
+            <span class="soft-count" id="forestHistoryCount"></span>
+          </div>
+          <p class="muted" data-i18n="forestHistorySub">Every qualifying tree you have earned — planted or waiting in your basket.</p>
+          <div class="variety-summary" id="varietySummary"></div>
+          <ul class="tree-ledger" id="forestHistoryList"></ul>
+          <p class="empty-note" id="forestHistoryEmpty" data-i18n="forestHistoryEmpty" hidden>Your first tree will appear here after 3 clean hours.</p>
+          <button class="btn btn-ghost btn-block" id="forestHistoryMore" type="button" hidden></button>
+        </section>
+        <section class="panel" aria-labelledby="keepsakesTitle">
+          <div class="panel-head">
+            <h2 id="keepsakesTitle" data-i18n="keepsakesTitle">Nature keepsakes</h2>
+            <span class="soft-count" id="keepsakesCount"></span>
+          </div>
+          <p class="muted" data-i18n="keepsakesSub">Optional little treasures scattered around your meadow.</p>
+          <div class="keepsakes-grid" id="keepsakesGrid"></div>
         </section>
         <section class="panel" aria-labelledby="milestonesTitle">
           <h2 id="milestonesTitle" data-i18n="milestonesTitle">Milestones</h2>
@@ -788,7 +979,49 @@
             <select id="varietySelect" data-i18n-aria="treeVariety" aria-label="Tree variety">
               <option value="oak" data-i18n="varietyOak">Oak</option>
               <option value="pine" data-i18n="varietyPine">Pine</option>
+              <option value="apple" data-i18n="varietyApple">Apple tree</option>
+              <option value="maple" data-i18n="varietyMaple">Maple</option>
               <option value="blossom" data-i18n="varietyBlossom">Blossom</option>
+              <option value="willow" data-i18n="varietyWillow">Willow</option>
+              <option value="palm" data-i18n="varietyPalm">Palm</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div><strong data-i18n="farmThemeTitle">Meadow mood</strong><p data-i18n="farmThemeText">Choose the atmosphere of your farm.</p></div>
+            <select id="farmThemeSelect" data-i18n-aria="farmThemeTitle" aria-label="Meadow mood">
+              <option value="meadow" data-i18n="themeMeadow">Sunlit meadow</option>
+              <option value="golden" data-i18n="themeGolden">Golden hour</option>
+              <option value="misty" data-i18n="themeMisty">Morning mist</option>
+              <option value="blossom" data-i18n="themeBlossom">Soft blossom</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div><strong data-i18n="atmoTimeTitle">Time of day</strong><p data-i18n="atmoTimeText">Follows your clock or lets you pick a calm sky.</p></div>
+            <select id="atmoTimeSelect" data-i18n-aria="atmoTimeTitle" aria-label="Time of day">
+              <option value="auto" data-i18n="atmoAuto">Automatic</option>
+              <option value="dawn" data-i18n="skyDawn">Dawn</option>
+              <option value="day" data-i18n="skyDay">Day</option>
+              <option value="dusk" data-i18n="skyDusk">Sunset</option>
+              <option value="night" data-i18n="skyNight">Night</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div><strong data-i18n="atmoWeatherTitle">Weather</strong><p data-i18n="atmoWeatherText">Light rain adds soft ripples and optional sound.</p></div>
+            <select id="atmoWeatherSelect" data-i18n-aria="atmoWeatherTitle" aria-label="Weather">
+              <option value="sunny" data-i18n="weatherSunny">Sunny</option>
+              <option value="cloudy" data-i18n="weatherCloudy">Cloudy</option>
+              <option value="rain" data-i18n="weatherRain">Light rain</option>
+              <option value="breeze" data-i18n="weatherBreeze">Gentle breeze</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div><strong data-i18n="atmoSeasonTitle">Season</strong><p data-i18n="atmoSeasonText">Follows the calendar or preview any season.</p></div>
+            <select id="atmoSeasonSelect" data-i18n-aria="atmoSeasonTitle" aria-label="Season">
+              <option value="auto" data-i18n="atmoAuto">Automatic</option>
+              <option value="spring" data-i18n="seasonSpring">Spring</option>
+              <option value="summer" data-i18n="seasonSummer">Summer</option>
+              <option value="autumn" data-i18n="seasonAutumn">Autumn</option>
+              <option value="winter" data-i18n="seasonWinter">Winter</option>
             </select>
           </div>
           <p class="muted" data-i18n="decorTitle">Decorations (earned, never bought)</p>
@@ -802,6 +1035,12 @@
             <button class="switch decor-toggle" data-decor="lanterns" type="button" role="switch" aria-checked="false" data-i18n-aria="decorLanterns" aria-label="Lanterns"><span></span></button></div>
           <div class="setting-row"><div><strong data-i18n="decorStones">Stones</strong><p class="decor-hint" data-decor-hint="stones"></p></div>
             <button class="switch decor-toggle" data-decor="stones" type="button" role="switch" aria-checked="false" data-i18n-aria="decorStones" aria-label="Stones"><span></span></button></div>
+          <div class="setting-row"><div><strong data-i18n="decorMushrooms">Mushroom ring</strong><p class="decor-hint" data-decor-hint="mushrooms"></p></div>
+            <button class="switch decor-toggle" data-decor="mushrooms" type="button" role="switch" aria-checked="false" data-i18n-aria="decorMushrooms" aria-label="Mushroom ring"><span></span></button></div>
+          <div class="setting-row"><div><strong data-i18n="decorBirdhouse">Birdhouse</strong><p class="decor-hint" data-decor-hint="birdhouse"></p></div>
+            <button class="switch decor-toggle" data-decor="birdhouse" type="button" role="switch" aria-checked="false" data-i18n-aria="decorBirdhouse" aria-label="Birdhouse"><span></span></button></div>
+          <div class="setting-row"><div><strong data-i18n="decorArch">Garden trellis</strong><p class="decor-hint" data-decor-hint="arch"></p></div>
+            <button class="switch decor-toggle" data-decor="arch" type="button" role="switch" aria-checked="false" data-i18n-aria="decorArch" aria-label="Garden trellis"><span></span></button></div>
         </section>
 
         <section class="panel plus" aria-labelledby="plusTitle">
@@ -814,6 +1053,23 @@
         <section class="panel donate" aria-labelledby="donateTitle">
           <div><h2 id="donateTitle" data-i18n="donateTitle">☕ Support Healing Farm</h2><p data-i18n="donateText">Free for everyone, forever.</p></div>
           <a id="donateBtn" class="btn btn-donate" href="#" target="_blank" rel="noopener" data-i18n="donateBtn">Donate</a>
+        </section>
+
+        <section class="panel account-panel" aria-labelledby="accountTitle">
+          <div class="rewards-head">
+            <div>
+              <h2 id="accountTitle" data-i18n="accountTitle">Account &amp; Backup</h2>
+              <p class="muted" id="cloudStatusText" data-i18n="cloudLocalDesc">Guest mode — everything stays safely on this device.</p>
+            </div>
+            <span class="rewards-status-pill" id="cloudStatusPill" data-i18n="cloudStatusLocal">Local only</span>
+          </div>
+          <div class="rewards-actions">
+            <button class="btn btn-soft" id="exportBackupBtn" type="button" data-i18n="exportBackupBtn">Download backup (JSON)</button>
+            <button class="btn btn-ghost" id="importBackupBtn" type="button" data-i18n="importBackupBtn">Restore backup</button>
+            <input id="importBackupInput" type="file" accept="application/json,.json" hidden>
+          </div>
+          <button class="btn btn-ghost btn-block" id="openAccountBtn" type="button" data-i18n="openAccountBtn">Optional email account &amp; sync</button>
+          <p class="hint" id="backupStatus" role="status" aria-live="polite"></p>
         </section>
 
         <section class="panel" aria-labelledby="shareTitle">

@@ -716,6 +716,7 @@ body.anim-paused .farm-scene *,body.anim-paused .leaf{animation-play-state:pause
   border:1.8px dashed rgba(53,75,58,.58);color:#2F4634;font-size:16px;font-weight:700;
   box-shadow:0 3px 8px rgba(42,64,46,.18),inset 0 -2px 4px rgba(130,95,58,.24);
   transition:transform .16s ease,background .16s ease,border-color .16s ease}
+.plant-spot::after{content:"";position:absolute;inset:-7px -2px}
 .plant-spot:hover,.plant-spot:focus-visible{transform:translate(-50%,50%) scale(1.12);
   background:radial-gradient(ellipse at 50% 42%,#FFF9E8,#E6C58D 82%);border-style:solid;border-color:#9C6344}
 .spot-field.is-placing .plant-spot{border-color:#B77C65;box-shadow:0 0 0 4px rgba(244,214,158,.45),0 3px 8px rgba(42,64,46,.2)}
@@ -813,5 +814,240 @@ body.anim-paused .farm-scene *,body.anim-paused .leaf{animation-play-state:pause
   .chimney-smoke .smoke-puff,.wf-streak,.wf-mist,.stream-glint,.cottage-glow,
   .sky-bird,.birds,.rabbit-ear,.fox-tail,.bird-wing,.bf-wings,.lantern-halo,
   .butterflies .bf-ambient{animation:none!important}
+}
+
+/* =====================================================================
+   STAGE 2 — Tree Progression, Planting Ring, Popover Bar & Forest Ledger
+   ===================================================================== */
+.plant-ring{position:absolute;left:50%;bottom:0;width:36px;height:14px;border-radius:50%;
+  border:2px solid rgba(246,214,132,.95);transform:translateX(-50%) scale(.4);opacity:0;
+  pointer-events:none;animation:plantRing 1.15s ease-out forwards}
+@keyframes plantRing{
+  0%{opacity:.95;transform:translateX(-50%) scale(.45)}
+  100%{opacity:0;transform:translateX(-50%) scale(2.4)}
+}
+.plant-sparkle{position:absolute;left:50%;bottom:28px;font-size:15px;opacity:0;
+  pointer-events:none;transform:translateX(-50%);animation:plantSparkle 1.2s ease-out forwards}
+@keyframes plantSparkle{
+  0%{opacity:0;transform:translate(-50%,6px) scale(.5)}
+  30%{opacity:1}
+  100%{opacity:0;transform:translate(-50%,-28px) scale(1.15)}
+}
+.farm-tree.tree-seed svg{animation:seedBreath 3.8s ease-in-out infinite alternate;transform-origin:50% 90%}
+@keyframes seedBreath{from{transform:scale(1)}to{transform:scale(1.04)}}
+/* Tree popover growth progress bar */
+.tree-popover-growth{margin-top:8px}
+.tree-popover-bar{height:7px;border-radius:999px;background:rgba(53,75,58,.12);overflow:hidden}
+.tree-popover-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#78966C,#557A4F);transition:width .4s ease}
+.tree-popover-growth small{display:block;margin-top:4px;font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums}
+/* Forest History panel inside Progress */
+.variety-summary{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 12px}
+.variety-summary[hidden]{display:none}
+.variety-chip{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;
+  background:var(--sage);color:var(--forest);font-size:.82rem;font-weight:700;font-variant-numeric:tabular-nums}
+.tree-ledger{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.tree-ledger-item{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;
+  background:var(--cream);border:1px solid var(--line)}
+.tree-ledger-item.is-waiting{border-style:dashed;background:rgba(221,232,213,.38)}
+.ledger-icon{width:34px;height:34px;border-radius:10px;background:rgba(255,253,246,.9);border:1px solid var(--line);
+  display:grid;place-items:center;font-size:18px;flex:none}
+.ledger-body{flex:1;min-width:0}
+.ledger-body strong{display:block;color:var(--forest);font-size:.93rem;line-height:1.25}
+.ledger-body small{display:block;color:var(--muted);font-size:.8rem;margin-top:1px}
+.ledger-bar{height:5px;border-radius:999px;background:rgba(53,75,58,.12);overflow:hidden;margin-top:6px;max-width:190px}
+.ledger-bar i{display:block;height:100%;border-radius:999px;background:var(--leaf)}
+.ledger-val{font-size:.85rem;font-weight:700;color:var(--forest);font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){
+  .plant-ring,.plant-sparkle,.farm-tree.tree-seed svg{animation:none!important}
+  .plant-ring,.plant-sparkle{display:none}
+}
+
+/* =====================================================================
+   STAGE 3 — Interactive Gameplay: Ducks, Watering, Finds, Zones & Themes
+   ===================================================================== */
+.wildlife-ducks{left:74%;bottom:24%}
+.wildlife-ducks span{animation:duckBob 3.6s ease-in-out infinite alternate}
+@keyframes duckBob{from{transform:translateX(-4px) translateY(0)}to{transform:translateX(6px) translateY(-3px)}}
+.animal-pop{position:absolute;left:50%;top:-4px;font-size:17px;pointer-events:none;
+  transform:translateX(-50%);animation:animalPop .95s ease-out forwards}
+@keyframes animalPop{0%{opacity:0;transform:translate(-50%,6px) scale(.6)}28%{opacity:1}100%{opacity:0;transform:translate(-50%,-28px) scale(1.15)}}
+/* Water droplet burst over freshly watered trees */
+.water-burst{position:absolute;left:50%;top:18%;transform:translateX(-50%);display:flex;gap:4px;pointer-events:none}
+.water-burst i{font-style:normal;font-size:14px;opacity:0;animation:waterDrop 1.05s ease-in forwards}
+.water-burst i:nth-child(2){animation-delay:.12s}
+.water-burst i:nth-child(3){animation-delay:.22s}
+@keyframes waterDrop{0%{opacity:0;transform:translateY(-14px) scale(.8)}25%{opacity:1}100%{opacity:0;transform:translateY(34px) scale(.9)}}
+/* Collectible nature finds gently bobbing in open meadow spots */
+.finds-field{position:absolute;inset:0;z-index:11;pointer-events:none}
+.nature-find{position:absolute;width:44px;height:44px;border-radius:50%;border:1.5px solid rgba(255,244,205,.88);
+  background:radial-gradient(circle,rgba(255,252,232,.92) 0%,rgba(248,224,158,.46) 68%,transparent 100%);
+  box-shadow:0 0 18px rgba(250,224,142,.65);display:grid;place-items:center;font-size:20px;padding:0;
+  pointer-events:auto;cursor:pointer;transform:translate(-50%,50%);animation:findBob 3.2s ease-in-out infinite alternate;
+  transition:transform .25s ease,opacity .25s ease}
+.nature-find:hover{transform:translate(-50%,50%) scale(1.12)}
+.nature-find.is-collected{opacity:0;transform:translate(-50%,20%) scale(1.35)}
+@keyframes findBob{from{margin-bottom:0}to{margin-bottom:6px}}
+/* Compact Explore zone strip beneath the farm scene */
+.explore-bar{display:flex;gap:8px;overflow-x:auto;padding:12px 18px;border-bottom:1px solid var(--line);
+  background:rgba(252,249,240,.9);scrollbar-width:none}
+.explore-bar::-webkit-scrollbar{display:none}
+.explore-chip{flex:0 0 auto;min-height:40px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);
+  background:var(--cream);color:var(--forest);font-size:.86rem;font-weight:700;white-space:nowrap;
+  transition:background .16s ease,border-color .16s ease,opacity .16s ease}
+.explore-chip.is-active{background:var(--forest);color:var(--cream);border-color:var(--forest)}
+.explore-chip.is-locked{opacity:.58;border-style:dashed}
+/* Nature keepsakes grid inside Progress */
+.keepsakes-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+@media (max-width:420px){.keepsakes-grid{grid-template-columns:repeat(2,1fr)}}
+.keepsake-tile{display:grid;place-items:center;gap:4px;padding:11px 6px;border-radius:14px;text-align:center;
+  background:var(--cream);border:1px dashed var(--line);color:var(--muted)}
+.keepsake-tile.is-found{background:var(--sage);border-style:solid;border-color:#c6d8b9;color:var(--forest)}
+.keepsake-icon{font-size:22px;line-height:1.1}
+.keepsake-tile small{font-size:.74rem;font-weight:600;line-height:1.2}
+/* Optional farm mood themes (lightweight grading layered cleanly over valley artwork) */
+.theme-golden .valley-bg{filter:sepia(.24) saturate(1.18) brightness(1.01)}
+.theme-golden .valley-tint{opacity:1;background:linear-gradient(180deg,rgba(245,193,115,.22) 0%,rgba(252,226,162,.14) 50%,rgba(148,108,64,.12) 100%)}
+.theme-misty .valley-bg{filter:saturate(.82) brightness(1.06) contrast(.94)}
+.theme-misty .valley-tint{opacity:1;background:linear-gradient(180deg,rgba(220,235,240,.34) 0%,rgba(240,246,244,.22) 55%,rgba(190,210,206,.12) 100%)}
+.theme-blossom .valley-bg{filter:saturate(1.08) brightness(1.03) hue-rotate(-6deg)}
+.theme-blossom .valley-tint{opacity:1;background:linear-gradient(180deg,rgba(248,210,224,.22) 0%,rgba(255,235,242,.12) 52%,rgba(226,196,214,.08) 100%)}
+@media (prefers-reduced-motion:reduce){
+  .wildlife-ducks span,.animal-pop,.water-burst i,.nature-find{animation:none!important}
+  .animal-pop,.water-burst{display:none}
+}
+
+/* =====================================================================
+   STAGE 4 — Atmosphere: Day/Night Transitions, Weather & Seasonal FX
+   ===================================================================== */
+.farm-scene{transition:background 1.2s ease}
+.valley-bg{transition:filter 1.2s ease}
+.sunbeams,.cottage-glow{transition:opacity 1.2s ease}
+.cloud{transition:opacity 1.2s ease,filter 1.2s ease}
+.explore-divider{flex:0 0 1px;height:24px;align-self:center;background:var(--line);margin:0 2px}
+.explore-atmo{min-width:42px;padding:7px 11px;font-size:1rem;display:grid;place-items:center}
+
+/* Lightweight GPU-only rain layer (26 staggered translucent streaks) */
+.weather-rain{position:absolute;inset:-8% 0 0;z-index:12;pointer-events:none;overflow:hidden}
+.weather-rain[hidden]{display:none}
+.weather-rain i{position:absolute;top:-28px;width:1.6px;border-radius:999px;
+  background:linear-gradient(180deg,rgba(232,244,252,0) 0%,rgba(222,238,248,.68) 70%,rgba(244,250,255,.88) 100%);
+  transform:rotate(11deg);animation:rainFall .9s linear infinite;will-change:transform}
+@keyframes rainFall{
+  0%{transform:translate3d(0,-30px,0) rotate(11deg);opacity:0}
+  12%{opacity:.85}
+  90%{opacity:.78}
+  100%{transform:translate3d(-34px,620px,0) rotate(11deg);opacity:0}
+}
+
+/* Weather atmosphere washes (layered safely via inset box-shadow so sky/season tints stay intact) */
+.weather-cloudy .valley-tint{opacity:1;box-shadow:inset 0 0 140px rgba(154,174,186,.34)}
+.weather-cloudy .sunbeams{opacity:.06}
+.weather-cloudy .cloud{opacity:.95;filter:brightness(.93) contrast(1.04)}
+.sky-night.weather-cloudy .cloud{opacity:.38}
+.weather-rain .valley-tint{opacity:1;box-shadow:inset 0 0 170px rgba(84,112,134,.42)}
+.weather-rain .valley-bg{filter:saturate(.76) brightness(.9)}
+.sky-night.weather-rain .valley-bg{filter:saturate(.64) brightness(.38) contrast(1.05)}
+.weather-rain .sunbeams{opacity:0}
+.weather-rain .cloud{opacity:.96;filter:brightness(.82) contrast(1.08)}
+.sky-night.weather-rain .cloud{opacity:.34}
+
+/* Gentle breeze livens grass and canopy sway without jitter */
+.weather-breeze .grass-tuft-sway,.weather-breeze .tall-grass{animation-duration:2.4s}
+.weather-breeze .farm-tree svg{animation-duration:3.6s}
+
+/* Seasonal falling particles (spring petals, autumn leaves, winter snow) */
+.season-particles{position:absolute;inset:-4% 0 0;z-index:11;pointer-events:none;overflow:hidden}
+.season-particles[hidden]{display:none}
+.season-particles i{position:absolute;top:-24px;font-style:normal;opacity:0;
+  animation:seasonDrift 12s linear infinite;will-change:transform}
+.season-particles i.sp-spring{font-size:13px;filter:drop-shadow(0 1px 1px rgba(140,80,100,.15))}
+.season-particles i.sp-autumn{font-size:14px;filter:drop-shadow(0 1px 1px rgba(110,60,30,.18))}
+.season-particles i.sp-winter{font-size:20px;color:rgba(255,255,255,.9);text-shadow:0 0 6px rgba(210,232,248,.85)}
+@keyframes seasonDrift{
+  0%{transform:translate3d(0,-20px,0) rotate(0deg);opacity:0}
+  12%{opacity:.85}
+  88%{opacity:.78}
+  100%{transform:translate3d(var(--drift,22px),590px,0) rotate(190deg);opacity:0}
+}
+
+/* Respect paused background tab + reduced motion accessibility */
+body.anim-paused .weather-rain i,body.anim-paused .season-particles i{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){
+  .weather-rain,.season-particles{display:none!important}
+  .weather-rain i,.season-particles i{animation:none!important}
+  .farm-scene,.valley-bg,.sunbeams,.cottage-glow,.cloud{transition:none!important}
+}
+
+/* =====================================================================
+   STAGE 5 — Rewards Ledger Hub, Audit Export & Transparency Checklist
+   ===================================================================== */
+.rewards-hub{display:grid;gap:12px}
+.rewards-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.rewards-head h2{margin:0;color:var(--forest)}
+.rewards-head p{margin:3px 0 0}
+.rewards-status-pill{display:inline-flex;align-items:center;padding:5px 11px;border-radius:999px;
+  font-size:.76rem;font-weight:700;letter-spacing:.02em;white-space:nowrap;
+  background:#f4ead3;color:#6e552c;border:1px solid #e1cda3}
+.rewards-status-pill.is-funded{background:var(--sage);color:var(--forest);border-color:#b8d0aa}
+.progress-ticks{position:relative}
+.progress-ticks .tick{position:absolute;top:0;bottom:0;width:1.5px;background:rgba(255,253,246,.82);pointer-events:none}
+.rewards-ticks-row{display:flex;justify-content:space-between;font-size:.75rem;color:var(--muted);
+  margin-top:-6px;font-variant-numeric:tabular-nums}
+.rewards-metrics{padding-top:10px;border-top:1px solid var(--line)}
+.rewards-metrics dd{font-size:1.15rem}
+.rewards-note{margin:0}
+.rewards-actions{display:flex;flex-wrap:wrap;gap:8px}
+.rewards-actions .btn{flex:1 1 160px}
+.rewards-notify-row{padding:10px 0 2px;border-top:1px solid var(--line);border-bottom:0}
+.rewards-readiness{border-top:1px solid var(--line);padding-top:10px}
+.rewards-readiness summary{cursor:pointer;font-weight:700;font-size:.9rem;color:var(--forest);list-style:none}
+.rewards-readiness summary::-webkit-details-marker{display:none}
+.rewards-readiness summary::before{content:"▸ ";display:inline-block;transition:transform .16s ease}
+.rewards-readiness[open] summary::before{transform:rotate(90deg)}
+.readiness-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:7px}
+.readiness-list li{display:flex;align-items:flex-start;gap:8px;font-size:.86rem;color:var(--muted);line-height:1.35}
+.readiness-list li span:first-child{font-weight:700;width:16px;flex:none;text-align:center}
+.readiness-list li.is-ready{color:var(--forest)}
+
+/* =====================================================================
+   STAGE 6 — Gathering Grove: Independent EN/AR/ES Rooms & Inline UX
+   ===================================================================== */
+.chat-panel.grove-room-en{border-top:3px solid #5b7e50}
+.chat-panel.grove-room-ar{border-top:3px solid #b6894b}
+.chat-panel.grove-room-es{border-top:3px solid #c99a3e}
+.chat-room-meta{min-width:0}
+.chat-room-title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.grove-room-badge{font-size:1.35rem;line-height:1}
+.chat-who-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0 0}
+.grove-live-dot{width:8px;height:8px;border-radius:50%;background:#b9b29e;flex:none;display:inline-block}
+.grove-live-dot.is-live{background:#4f8a4c;box-shadow:0 0 0 3px rgba(79,138,76,.18)}
+.grove-live-dot.is-connecting{background:#d4a24d}
+.grove-live-dot.is-offline{background:#c06658}
+.grove-guidelines{margin:8px 0 0;padding:8px 12px;border-radius:12px;background:rgba(221,232,213,.45);
+  border:1px solid var(--line);font-size:.86rem;color:var(--forest);line-height:1.4}
+.grove-room-ar .grove-guidelines,.grove-room-ar .chat-messages[dir="rtl"]{font-family:var(--arabic)}
+.grove-room-ar .chat-messages[dir="rtl"] .chat-msg-head time{margin-inline-start:auto}
+.chat-inline-confirm{margin-top:10px;padding:12px;border-radius:14px;background:#faf4e4;
+  border:1px solid #e2d1a7;display:grid;gap:8px}
+.chat-inline-confirm[hidden]{display:none}
+.chat-inline-confirm p{margin:0;font-size:.9rem;color:var(--forest);font-weight:600}
+.chat-inline-confirm input{width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--line);
+  background:#fff;font:inherit}
+.chat-confirm-actions{display:flex;gap:8px;justify-content:flex-end}
+.chat-input-wrap{flex:1;display:grid;gap:4px;min-width:0}
+.chat-input-wrap textarea{width:100%;min-height:48px}
+.chat-char-count{justify-self:end;font-size:.74rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.chat-char-count.is-near-limit{color:#a8553d;font-weight:700}
+
+/* =====================================================================
+   STAGE 7 & 8 — Account & Backup Panel + Final Accessibility Polish
+   ===================================================================== */
+.account-panel{display:grid;gap:12px}
+.account-panel .hint:empty{display:none}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{
+  outline:2.5px solid var(--forest);outline-offset:2px
+}
+@media (max-width:420px){
+  .rewards-actions .btn{flex:1 1 100%}
 }
 

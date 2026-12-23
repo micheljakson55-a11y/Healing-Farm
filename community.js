@@ -35,6 +35,17 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_RotTgjDup9tixgEQhCwzjw_LHb5jnXo
 const SUPABASE_CDN = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js";
 const GROVES = ["en", "ar", "es"];        // all three open
 const GROVE_NAME_KEY = { en: "groveEnglish", ar: "groveArabic", es: "groveSpanish" };
+const GROVE_ICON = { en: "🌳", ar: "🌴", es: "🌻" };
+const GROVE_GUIDE = {
+  en: "Kind, respectful space — encouragement, milestones, and honest recovery talk in English.",
+  ar: "مساحة لطيفة ومحترمة — تشجيع وإنجازات وحديث صادق عن التعافي باللغة العربية.",
+  es: "Un espacio amable y respetuoso — ánimo, logros y conversación honesta en español.",
+};
+const GROVE_EMPTY = {
+  en: "No messages yet in English Grove. Say hello and start the conversation.",
+  ar: "لا توجد رسائل بعد في واحة العربية. ابدأ المحادثة بكلمة طيبة.",
+  es: "Aún no hay mensajes en el Bosque Español. Saluda y comienza la conversación.",
+};
 const MAX_MSG = 500;
 const MIN_SEND_MS = 2000;                 // spam guard: one message / 2s
 const REACTION_EMOJIS = ["❤️", "🌱", "👏", "😂"];
@@ -45,6 +56,9 @@ const grove = {
   started: false, loading: false, refreshing: false, sb: null,
   user: null, profile: null,
   current: defaultGrove(),                // en | ar | es
+  drafts: { en: "", ar: "", es: "" },     // independent draft per room
+  liveState: "connecting",                // connecting | live | offline
+  pendingConfirm: null,                   // inline confirm/report action
   authMode: "signup", avatar: DEFAULT_AVATAR,
   messages: [], profiles: {}, reactions: {}, blocked: new Set(),
   replyTo: null, lastSentAt: 0, lastBody: "", lastBodyAt: 0, channel: null,
@@ -164,10 +178,54 @@ function showGroveError(text) {
   if (err) { g$("groveErrorText").textContent = text; err.hidden = false; }
   const chat = g$("groveChat"); if (chat) chat.hidden = true;
 }
+function setLiveState(next) {
+  grove.liveState = next;
+  const dot = g$("groveLiveDot"), label = g$("groveLiveLabel");
+  if (dot) dot.className = "grove-live-dot is-" + next;
+  if (label) {
+    label.textContent = gt(next === "live" ? "groveLive" : next === "offline" ? "groveOffline" : "groveConnecting");
+  }
+}
+function updateCharCount() {
+  const input = g$("chatInput"), counter = g$("chatCharCount");
+  if (!input || !counter) return;
+  const len = input.value.length;
+  counter.textContent = len + "/" + MAX_MSG;
+  counter.classList.toggle("is-near-limit", len >= MAX_MSG - 40);
+}
+function updateMsgCount() {
+  const badge = g$("groveMsgCount");
+  if (!badge) return;
+  const count = grove.messages.filter((m) => !grove.blocked.has(m.user_id) && !m.deleted).length;
+  badge.hidden = count === 0;
+  if (count > 0) badge.textContent = gt("groveMsgCount", { n: count });
+}
+function hideInlineConfirm() {
+  grove.pendingConfirm = null;
+  const box = g$("chatInlineConfirm");
+  if (box) box.hidden = true;
+  const inp = g$("chatConfirmInput");
+  if (inp) { inp.value = ""; inp.hidden = true; }
+}
+function showInlineConfirm({ text, withInput = false, placeholder = "", okLabel, onConfirm }) {
+  const box = g$("chatInlineConfirm");
+  if (!box) return;
+  grove.pendingConfirm = onConfirm;
+  g$("chatConfirmText").textContent = text;
+  const inp = g$("chatConfirmInput");
+  inp.hidden = !withInput;
+  inp.value = "";
+  inp.placeholder = placeholder;
+  g$("chatConfirmOk").textContent = okLabel || gt("chatConfirmBtn");
+  box.hidden = false;
+  if (withInput) inp.focus();
+}
 function teardownChat() {
   if (grove.channel && grove.sb) { grove.sb.removeChannel(grove.channel); grove.channel = null; }
   grove.messages = []; grove.reactions = {}; grove.replyTo = null;
+  hideInlineConfirm();
   const bar = g$("replyBar"); if (bar) bar.hidden = true;
+  updateMsgCount();
 }
 
 /* ---------- grove picker + chat chrome ---------- */
@@ -177,6 +235,13 @@ function renderGroveChrome() {
     b.classList.toggle("is-active", on);
     b.setAttribute("aria-pressed", String(on));
   });
+  const panel = g$("groveChat");
+  if (panel) {
+    panel.classList.remove("grove-room-en", "grove-room-ar", "grove-room-es");
+    panel.classList.add("grove-room-" + grove.current);
+  }
+  const badge = g$("groveRoomBadge");
+  if (badge) badge.textContent = GROVE_ICON[grove.current] || "🌳";
   const name = gt(GROVE_NAME_KEY[grove.current]);
   g$("groveChatTitle").textContent = name;
   const box = g$("chatMessages");
@@ -186,8 +251,20 @@ function renderGroveChrome() {
   const rtl = grove.current === "ar";
   box.dir = rtl ? "rtl" : "ltr";
   box.lang = grove.current;
-  g$("chatInput").dir = rtl ? "rtl" : "ltr";
-  g$("chatInput").lang = grove.current;
+  const input = g$("chatInput");
+  input.dir = rtl ? "rtl" : "ltr";
+  input.lang = grove.current;
+  const replyBar = g$("replyBar");
+  if (replyBar) { replyBar.dir = rtl ? "rtl" : "ltr"; replyBar.lang = grove.current; }
+  const guide = g$("groveGuidelines");
+  if (guide) {
+    guide.textContent = GROVE_GUIDE[grove.current] || GROVE_GUIDE.en;
+    guide.dir = rtl ? "rtl" : "ltr";
+    guide.lang = grove.current;
+  }
+  setLiveState(grove.liveState);
+  updateCharCount();
+  updateMsgCount();
   if (grove.profile) {
     g$("chatWho").textContent = isGuest()
       ? gt("chatGuestAs", { name: grove.profile.username })
@@ -200,9 +277,14 @@ function renderGroveChrome() {
 }
 async function switchGrove(code) {
   if (!GROVES.includes(code) || code === grove.current) { renderGroveChrome(); return; }
+  // Preserve draft per room so switching between EN/ES/AR never loses text.
+  const input = g$("chatInput");
+  if (input) grove.drafts[grove.current] = input.value;
   grove.current = code;
   try { localStorage.setItem("hfGrove", code); } catch (e) { /* ignore */ }
   teardownChat();
+  setLiveState("connecting");
+  if (input) input.value = grove.drafts[code] || "";
   renderGroveChrome();
   if (grove.sb && grove.profile) await loadChat();
   else if (grove.sb) refreshGrove();
@@ -248,10 +330,26 @@ async function submitAuth(ev) {
       grove.user = data.user;
     } else {
       // Signing into an existing account replaces the guest identity.
-      if (isGuest() && !window.confirm(gt("authSwitchConfirm"))) { msg.textContent = ""; return; }
-      const { data, error } = await grove.sb.auth.signInWithPassword({ email, password });
-      if (error) throw error;
-      grove.user = data.user;
+      const proceed = async () => {
+        const { data, error } = await grove.sb.auth.signInWithPassword({ email, password });
+        if (error) { msg.textContent = gt("authError"); return; }
+        grove.user = data.user;
+        msg.textContent = "";
+        g$("groveAuth").hidden = true;
+        grove.profile = null;
+        await refreshGrove();
+      };
+      if (isGuest()) {
+        msg.textContent = "";
+        showInlineConfirm({
+          text: gt("authSwitchConfirm"),
+          okLabel: gt("authSignIn"),
+          onConfirm: () => { hideInlineConfirm(); proceed(); },
+        });
+        return;
+      }
+      await proceed();
+      return;
     }
     msg.textContent = "";
     g$("groveAuth").hidden = true;
@@ -329,6 +427,7 @@ async function loadChat() {
   const status = g$("chatStatus");
   const forGrove = grove.current;
   status.textContent = gt("chatLoading");
+  setLiveState("connecting");
   try {
     const [{ data: blocks }, { data: msgs, error }] = await Promise.all([
       grove.sb.from("blocks").select("blocked_id").eq("blocker_id", grove.user.id),
@@ -340,19 +439,27 @@ async function loadChat() {
     grove.blocked = new Set((blocks || []).map((b) => b.blocked_id));
     grove.messages = (msgs || []).slice().reverse();
     await fetchProfiles(grove.messages.map((m) => m.user_id));
+    if (forGrove !== grove.current) return;   // user switched grove while loading profiles
     const ids = grove.messages.map((m) => m.id);
     grove.reactions = {};
     if (ids.length) {
       const { data: reacts } = await grove.sb.from("reactions")
         .select("message_id,user_id,emoji").in("message_id", ids);
+      if (forGrove !== grove.current) return; // user switched grove while loading reactions
       (reacts || []).forEach(addReactionLocal);
     }
     status.textContent = "";
     renderMessages(true);
     subscribeRealtime();
   } catch (e) {
-    status.textContent = gt("chatLoadError");
+    if (forGrove === grove.current) {
+      status.textContent = gt("chatLoadError");
+      setLiveState("offline");
+    }
   }
+}
+function isMsgInCurrentRoom(msgId) {
+  return !!msgId && grove.messages.some((m) => m.id === msgId);
 }
 function subscribeRealtime() {
   if (grove.channel) { grove.sb.removeChannel(grove.channel); grove.channel = null; }
@@ -365,6 +472,7 @@ function subscribeRealtime() {
         if (payload.eventType === "INSERT") {
           if (grove.messages.some((m) => m.id === payload.new.id)) return;
           await fetchProfiles([payload.new.user_id]);
+          if (forGrove !== grove.current) return;
           grove.messages.push(payload.new);
           renderMessages(true);
         } else if (payload.eventType === "UPDATE") {
@@ -378,12 +486,21 @@ function subscribeRealtime() {
     .on("postgres_changes",
       { event: "*", schema: "public", table: "reactions" },
       (payload) => {
-        if (payload.eventType === "INSERT") addReactionLocal(payload.new);
-        else if (payload.eventType === "DELETE") removeReactionLocal(payload.old);
+        if (forGrove !== grove.current) return;
+        const row = payload.eventType === "DELETE" ? payload.old : payload.new;
+        // Isolate reactions to messages belonging to the currently active room.
+        if (!row || !isMsgInCurrentRoom(row.message_id)) return;
+        if (payload.eventType === "INSERT") addReactionLocal(row);
+        else if (payload.eventType === "DELETE") removeReactionLocal(row);
         else return;
         renderMessages(false);
       })
-    .subscribe();
+    .subscribe((status) => {
+      if (forGrove !== grove.current) return;
+      if (status === "SUBSCRIBED") setLiveState("live");
+      else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") setLiveState("offline");
+      else setLiveState("connecting");
+    });
 }
 function addReactionLocal(r) {
   const list = grove.reactions[r.message_id] || (grove.reactions[r.message_id] = []);
@@ -409,9 +526,11 @@ function renderMessages(scrollBottom) {
   if (!box) return;
   const visible = grove.messages.filter((m) => !grove.blocked.has(m.user_id));
   box.innerHTML = "";
+  updateMsgCount();
   if (!visible.length) {
     const p = document.createElement("p");
-    p.className = "empty-note"; p.textContent = gt("chatEmpty");
+    p.className = "empty-note";
+    p.textContent = GROVE_EMPTY[grove.current] || gt("chatEmpty");
     box.appendChild(p);
     return;
   }
@@ -502,19 +621,22 @@ async function sendMessage(ev) {
       (body === grove.lastBody && now - grove.lastBodyAt < 10000)) {
     status.textContent = gt("chatTooFast"); return;
   }
+  const forGrove = grove.current;
   g$("chatSend").disabled = true;
   try {
     const { data, error } = await grove.sb.from("messages")
-      .insert({ grove: grove.current, user_id: grove.user.id, body, reply_to: grove.replyTo })
+      .insert({ grove: forGrove, user_id: grove.user.id, body, reply_to: grove.replyTo })
       .select("*").single();
     if (error) throw error;
     grove.lastSentAt = now; grove.lastBody = body; grove.lastBodyAt = now;
-    input.value = ""; clearReply(); status.textContent = "";
+    grove.drafts[forGrove] = "";
+    if (forGrove !== grove.current) return; // sent to previous room; don't bleed into new room
+    input.value = ""; updateCharCount(); clearReply(); status.textContent = "";
     if (data && !grove.messages.some((m) => m.id === data.id)) {
       grove.messages.push(data); renderMessages(true);
     }
   } catch (e) {
-    status.textContent = gt("chatSendError");
+    if (forGrove === grove.current) status.textContent = gt("chatSendError");
   } finally {
     g$("chatSend").disabled = false;
   }
@@ -542,27 +664,40 @@ async function deleteMessage(m) {
     m.deleted = true; renderMessages(false);
   } catch (e) { g$("chatStatus").textContent = gt("chatSendError"); }
 }
-async function reportMessage(m) {
-  const reason = window.prompt(gt("chatReportPrompt"), "");
-  if (reason === null) return;
-  try {
-    const { error } = await grove.sb.from("reports")
-      .insert({ reporter_id: grove.user.id, message_id: m.id, reason: reason.slice(0, 500) });
-    if (error) throw error;
-    g$("chatStatus").textContent = gt("chatReported");
-  } catch (e) { g$("chatStatus").textContent = gt("chatSendError"); }
+function reportMessage(m) {
+  showInlineConfirm({
+    text: gt("chatReportPrompt"),
+    withInput: true,
+    placeholder: gt("chatReportPlaceholder"),
+    okLabel: gt("chatReport"),
+    onConfirm: async (reason) => {
+      hideInlineConfirm();
+      try {
+        const { error } = await grove.sb.from("reports")
+          .insert({ reporter_id: grove.user.id, message_id: m.id, reason: String(reason || "").slice(0, 500) });
+        if (error) throw error;
+        g$("chatStatus").textContent = gt("chatReported");
+      } catch (e) { g$("chatStatus").textContent = gt("chatSendError"); }
+    },
+  });
 }
-async function blockUser(m) {
+function blockUser(m) {
   const name = authorOf(m).username;
-  if (!window.confirm(gt("chatBlockConfirm", { name }))) return;
-  try {
-    const { error } = await grove.sb.from("blocks")
-      .insert({ blocker_id: grove.user.id, blocked_id: m.user_id });
-    if (error && error.code !== "23505") throw error;
-    grove.blocked.add(m.user_id);
-    renderMessages(false);
-    g$("chatStatus").textContent = gt("chatBlocked", { name });
-  } catch (e) { g$("chatStatus").textContent = gt("chatSendError"); }
+  showInlineConfirm({
+    text: gt("chatBlockConfirm", { name }),
+    okLabel: gt("chatBlock"),
+    onConfirm: async () => {
+      hideInlineConfirm();
+      try {
+        const { error } = await grove.sb.from("blocks")
+          .insert({ blocker_id: grove.user.id, blocked_id: m.user_id });
+        if (error && error.code !== "23505") throw error;
+        grove.blocked.add(m.user_id);
+        renderMessages(false);
+        g$("chatStatus").textContent = gt("chatBlocked", { name });
+      } catch (e) { g$("chatStatus").textContent = gt("chatSendError"); }
+    },
+  });
 }
 
 /* ---------- wiring ---------- */
@@ -602,10 +737,21 @@ document.addEventListener("DOMContentLoaded", () => {
     grove.authMode = "signin"; renderAuthMode();
     g$("authEmail").focus();
   });
-  // Enter sends, Shift+Enter = new line
+  // Enter sends, Shift+Enter = new line; keep draft synced per room
   g$("chatInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(e); }
   });
+  g$("chatInput").addEventListener("input", () => {
+    grove.drafts[grove.current] = g$("chatInput").value;
+    updateCharCount();
+  });
+  const cOk = g$("chatConfirmOk"), cCancel = g$("chatConfirmCancel");
+  if (cOk) cOk.addEventListener("click", () => {
+    const fn = grove.pendingConfirm;
+    const inp = g$("chatConfirmInput");
+    if (fn) fn(inp && !inp.hidden ? inp.value : "");
+  });
+  if (cCancel) cCancel.addEventListener("click", hideInlineConfirm);
   renderGroveChrome();
 });
 // app.js calls this when the Community tab opens (lazy start).
@@ -616,4 +762,16 @@ window.renderCommunity = function () {
   if (!grove.started) return;
   if (grove.profile) renderMessages(false);
   if (!g$("groveProfileSetup").hidden) renderAvatarRow();
+};
+window.openGroveAccount = function () {
+  initCommunity();
+  const panel = g$("groveAuth");
+  if (panel) {
+    panel.hidden = false;
+    grove.authMode = "signup";
+    renderAuthMode();
+    panel.scrollIntoView({ behavior: "smooth", block: "center" });
+    const email = g$("authEmail");
+    if (email) email.focus();
+  }
 };
